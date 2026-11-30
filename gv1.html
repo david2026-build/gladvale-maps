@@ -2110,6 +2110,11 @@ function milkApply(j){ const S=a=>(a||[]).filter(r=>r&&r.collectionDate).map(r=>
   MILK.cowKg=lastG.cow||null; MILK.totTo=lastG.d; MILK.live=true; MILK.asAt='live from Fonterra – latest pickup '+new Date(last+'T12:00:00').toLocaleDateString('en-NZ',{day:'numeric',month:'short'}); }
 const MK=[ // key, label, unit, decimals, lower-is-better
   ['l','Litres','L',0],['kg','kgMS','kg',1],['scc','SCC','k/mL',0,1],['pct','kgMS %','%',2],['cows','Cows into vat','cows',0],['cow','kgMS / cow / day','kg',2]];
+// Litres and SCC never get a target badge/reference line, anywhere (the main
+// tile, its detail panel's header stat, and its trend chart) - matches the
+// Gladvale database app's own copy of this page, per your own 2026-11-25
+// call that only kgMS needs a target at all.
+const NO_TARGET=['l','scc'];
 function milkNow(){ const P=MILK.pickups, la=P[0], kgp=P.find(r=>r[2]!=null), sccp=P.find(r=>r[3]!=null);
   return {l:[la[1],la[0]], kg:kgp?[kgp[2],kgp[0]]:[null], scc:sccp?[sccp[3],sccp[0]]:[null], pct:kgp?[Math.round(kgp[2]/kgp[1]*10000)/100,kgp[0]]:[null],
     cows:[MILK.cows,null], cow:MILK.live&&MILK.cowKg&&kgp?[MILK.cowKg,kgp[0]]:kgp&&MILK.cows?[Math.round(kgp[2]/MILK.cows*100)/100,kgp[0]]:[null]}; }
@@ -2123,7 +2128,7 @@ function milkTable(){ return `<table class="mkt"><tr><th>Date</th><th>Litres</th
 function milkBlock(){ const N=milkNow();
   return `<div class="ofr ${MILK.live?'':'phsec'}"><div class="ofcat">Milk production · Fonterra ${MILK.supplier} ${MILK.live?'<span class="lvchip live">● live from Fonterra</span>':'<span class="lvchip ph">placeholder</span>'}</div>
    <div class="ofg mkg">${MK.map(([k,lab,u,d,low])=>`<div class="oft mkt1" data-milk="${k}"><small>${lab}${N[k][1]?' · '+mDay(N[k][1]):''}</small><b>${mFmt(N[k][0],d)}</b> <span class="mku">${u}</span>${k==='cows'?'<em class="mkdb">from database</em>':''}
-     ${mDelta(N[k][0],MILK.target[k],low,'target')}${mDelta(N[k][0],MILK.ly[k],low,'last year')}</div>`).join('')}
+     ${NO_TARGET.includes(k)?'':mDelta(N[k][0],MILK.target[k],low,'target')}${mDelta(N[k][0],MILK.ly[k],low,'last year')}</div>`).join('')}
      ${['month','season'].map(x=>`<div class="oft mkt1" data-milk="${x}"><small>${x==='month'?'Month':'Season'} to date</small><b>${mFmt(MILK[x].v,0)}</b> <span class="mku">kgMS</span>${mDelta(MILK[x].v,mTgTD(x),0,'target')}${mDelta(1+MILK[x].ly/100,1,0,'last year')}</div>`).join('')}</div>
    <details class="mkd"><summary>Last ${MILK.pickups.length} pickups (Fonterra)</summary>${milkTable()}</details>
    <small class="mkn">${MILK.live?`Pickups, month and season totals, last year (same week a year ago) and the graphs are ${MILK.asAt}. The newest pickup shows litres only until Fonterra has tested it. Cows into vat and the targets are still example values until the database Budgeting tab is ready · tap a tile for its trend`:`Copied from Farm Source ${MILK.asAt} · cows into vat, targets, last year and graphs are example values until the database is connected · tap a tile for its trend`}</small></div>`; }
@@ -2140,7 +2145,7 @@ function milkSeriesEx(k,days){ // example history ending in the real pickups
 function milkSheet(k,days){ days=days||30; const m=MK.find(x=>x[0]===k)||[k,k==='season'?'Season to date':'Month to date','kgMS',0], N=milkNow(), [_,lab,u,d,low]=m, tot=k==='season'||k==='month';
   const v=tot?MILK[k].v:N[k][0], tg=tot?mTgTD(k):MILK.target[k], ly=tot?Math.round(MILK[k].v/(1+MILK[k].ly/100)):MILK.ly[k];
   openSheet(`<h2>${lab}</h2><div class="sub">Fonterra ${MILK.supplier} · ${tot?'kgMS':'latest '+(N[k][1]?mDay(N[k][1]):'value')}</div>
-   <div class="kv"><div>${tot?'So far':'Now'}<b style="font-size:22px">${mFmt(v,d)} ${u}</b></div>${tot?`<div>Target to date<b>${mFmt(tg,0)} kgMS</b>${mDelta(v,tg,0,'')}</div><div>Last year to date<b>${mFmt(ly,0)} kgMS</b>${mDelta(1+MILK[k].ly/100,1,0,'')}</div>`:`<div>Target<b>${mFmt(tg,d)} ${u}</b>${mDelta(v,tg,low,'')}</div><div>Last year<b>${mFmt(ly,d)} ${u}</b>${mDelta(v,ly,low,'')}</div>`}</div>
+   <div class="kv"><div>${tot?'So far':'Now'}<b style="font-size:22px">${mFmt(v,d)} ${u}</b></div>${tot?`<div>Target to date<b>${mFmt(tg,0)} kgMS</b>${mDelta(v,tg,0,'')}</div><div>Last year to date<b>${mFmt(ly,0)} kgMS</b>${mDelta(1+MILK[k].ly/100,1,0,'')}</div>`:`${NO_TARGET.includes(k)?'':`<div>Target<b>${mFmt(tg,d)} ${u}</b>${mDelta(v,tg,low,'')}</div>`}<div>Last year<b>${mFmt(ly,d)} ${u}</b>${mDelta(v,ly,low,'')}</div>`}</div>
    <div class="ofcat" style="margin-top:10px">Trend</div><div class="sgr" ${tot?'style="display:none"':''}>${[14,30,90,180].map(x=>`<button class="btn ${x===days?'':'alt'}" data-mkd="${x}">${RLAB(x)}</button>`).join('')}</div><div id="mkCh"></div>
    <div class="ofcat" style="margin-top:10px">Last ${MILK.pickups.length} pickups</div>${milkTable()}
    <p class="pfnote">${MILK.live?`All pickups, totals, last year and the graph are ${MILK.asAt}. The green target line is still an example until the Budgeting tab is ready.`:`The last pickups are from Farm Source (${MILK.asAt}). Earlier history, targets and last year are example values until the database is connected.`}</p>`);
@@ -2152,7 +2157,7 @@ function milkSheet(k,days){ days=days||30; const m=MK.find(x=>x[0]===k)||[k,k===
       const sw=w.reduce((a,b)=>a+b,0); let c=0; const cum=w.map((x,i)=>{ c+=x; return [st.getTime()+i*864e5,v*c/sw]; });
       cfg={ph:true,phText:'EXAMPLE build-up – the end point is the Farm Source total',unit:' kgMS',yMin:0,series:[{name:(k==='month'?'Month':'Season')+' to date',color:'#1565c0',pts:cum},
         {name:'Target',color:'#2e7d32',dash:true,pts:cum.map(p=>[p[0],p[1]*tg/v])},{name:'Last year',color:'#9e9e9e',dash:true,pts:cum.map(p=>[p[0],p[1]*ly/v])}]}; }
-  else { const s=milkSeries(k,days); cfg={ph:!MILK_H,phText:'EXAMPLE history before 9 Nov – last pickups are real',unit:' '+u,series:[{name:'This season',color:'#1565c0',pts:s.out},{name:'Last year',color:'#9e9e9e',dash:true,pts:s.ly}]}; if(tg) cfg.refs=[[tg,'#2e7d32','Target']]; }
+  else { const s=milkSeries(k,days); cfg={ph:!MILK_H,phText:'EXAMPLE history before 9 Nov – last pickups are real',unit:' '+u,series:[{name:'This season',color:'#1565c0',pts:s.out},{name:'Last year',color:'#9e9e9e',dash:true,pts:s.ly}]}; if(tg&&!NO_TARGET.includes(k)) cfg.refs=[[tg,'#2e7d32','Target']]; }
   drawChart(document.getElementById('mkCh'),cfg);
   document.querySelectorAll('[data-mkd]').forEach(b=>b.onclick=()=>milkSheet(k,+b.dataset.mkd)); }
 // ---- Effluent system run from today's daily effluent checklist (submitting it = pressing Start on the pods)
