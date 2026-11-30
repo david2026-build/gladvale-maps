@@ -2085,13 +2085,17 @@ function nTile(){
 const MILK={supplier:'31711 GV1', asAt:'13 Nov 2026, 11:11 am', season:{v:249077,ly:6.7,tg:240000}, month:{v:22103,ly:3.5}, cows:1100,
   pickups:[['2026-11-13',21492,null,null,''],['2026-11-12',20799,null,156,'Quality'],['2026-11-11',20916,1909.7,168,'Quality'],['2026-11-10',20200,1852.5,161,'Quality'],['2026-11-09',22396,2071.2,167,'Quality']],
   target:{l:21000,kg:1900,scc:150,pct:9.0,cow:1.75,cows:1100}, ly:{l:20500,kg:1840,scc:175,pct:8.98,cow:1.7,cows:1080}};
-// ---- LIVE milk (20 Nov 2026): when this page runs inside the Gladvale database app (Cedrick's /legacy/gv1.html) it can call the app's
-// own Fonterra endpoint /api/farm-map/fonterra-milk (same site, signed-in session) – full season + last season of daily collections.
-// On GitHub Pages that endpoint isn't there, so the copied values above stay (and stay labelled placeholder).
+// ---- LIVE milk (1 Dec 2026): when this page runs inside the Gladvale database app (Cedrick's /legacy/gv1.html) it calls the
+// app's own Fonterra endpoint /api/farm-map/fonterra-milk directly (same site, signed-in session) – full season + last season
+// of daily collections. On GitHub Pages there's no session to use, so it asks the Apps Script backend for the same data
+// instead (SUGGEST_URL, action:'fonterra') - the Apps Script holds a farm-scoped key server-side, never exposed here.
 let MILK_H=null;
-function milkLoad(){ if(window._mkLd||/github\.io$/.test(location.hostname)||location.protocol==='file:') return; window._mkLd=1;
-  fetch('/api/farm-map/fonterra-milk',{cache:'no-store'}).then(r=>r.ok&&/json/.test(r.headers.get('content-type')||'')?r.json():null)
-   .then(j=>{ if(j&&Array.isArray(j.current)&&j.current.length){ milkApply(j); try{ officeRender(); }catch(e){} } }).catch(()=>{})
+function milkLoad(){ if(window._mkLd||location.protocol==='file:') return; window._mkLd=1;
+  const onPages=/github\.io$/.test(location.hostname);   // GitHub Pages has no same-site Fonterra endpoint - ask the Apps Script backend for it instead (farm-scoped key, kept server-side - see gladvale-knowledge-vault's topics/farm-map-port.md)
+  const req=onPages
+   ? fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'fonterra',farm:META.name})}).then(r=>r.json()).then(j=>j&&j.ok?j:null)
+   : fetch('/api/farm-map/fonterra-milk',{cache:'no-store'}).then(r=>r.ok&&/json/.test(r.headers.get('content-type')||'')?r.json():null);
+  req.then(j=>{ if(j&&Array.isArray(j.current)&&j.current.length){ milkApply(j); try{ officeRender(); }catch(e){} } }).catch(()=>{})
    .finally(()=>setTimeout(()=>{ window._mkLd=0; },30*60*1000)); }
 function milkApply(j){ const S=a=>(a||[]).filter(r=>r&&r.collectionDate).map(r=>({d:String(r.collectionDate).slice(0,10),l:+r.litres||0,kg:+r.kgms||0,scc:+r.scc||0,pct:+r.kgMSPercentage||0,cow:+r.milksolidsKgCowDay||0,q:r.rating||''})).sort((a,b)=>a.d<b.d?-1:1);
   const C=S(j.current), Y=S(j.lastYear); if(!C.length) return; MILK_H={C,Y};
@@ -3603,5 +3607,5 @@ const hp = new URLSearchParams(location.hash.slice(1)); if(hp.get('p')) selectPa
   b.style.cssText='position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:1200;background:#6a1b9a;color:#fff;padding:8px 14px;border-radius:8px;font:600 13px/1.35 Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.3);max-width:90vw;text-align:center';
   b.textContent=(q.get('t')||'Highlighted paddocks')+': '+fs.map(f=>f.properties.num).join(', ')+' – '+Math.round(ha*100)/100+' ha'; document.body.appendChild(b); })();
 </script>
-</body><!-- build 2026-11-20g photos choose/remove + pond predicted vs actual, learning, seasonal targets -->
+</body><!-- build 2026-12-01 live Fonterra milk on GitHub Pages too, via Apps Script -->
 </html>
