@@ -2090,15 +2090,28 @@ const MILK={supplier:'31711 GV1', asAt:'13 Nov 2026, 11:11 am', season:{v:249077
 // of daily collections. On GitHub Pages there's no session to use, so it asks the Apps Script backend for the same data
 // instead (SUGGEST_URL, action:'fonterra') - the Apps Script holds a farm-scoped key server-side, never exposed here.
 let MILK_H=null;
-function milkLoad(){ if(window._mkLd||location.protocol==='file:') return; window._mkLd=1;
+// Tracks only the PAGE'S FIRST milkLoad() call (set once in officeLoad()
+// below), not its 10-minute background refreshes - a tile clicked before
+// this first call settles would otherwise render once from whatever's in
+// MILK/MILK_H at that instant (the placeholder figures, since the real
+// fetch hasn't landed yet) and then never update, since nothing re-renders
+// an already-open panel when the fetch finishes moments later. milkSheet()
+// awaits this (if still pending) before rendering anything, so it shows
+// "Loading…" instead. Once milkLoadSettled flips true, it stays true for
+// the rest of this page view.
+let milkLoadPromise=null, milkLoadSettled=false;
+function milkLoad(){ if(window._mkLd||location.protocol==='file:') return Promise.resolve(); window._mkLd=1;
   const onPages=/github\.io$/.test(location.hostname);   // GitHub Pages has no same-site Fonterra endpoint - ask the Apps Script backend for it instead (farm-scoped key, kept server-side - see gladvale-knowledge-vault's topics/farm-map-port.md)
   const req=onPages
    ? fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'fonterra',farm:META.name})}).then(r=>r.json()).then(j=>j&&j.ok?j:null)
    : fetch('/api/farm-map/fonterra-milk',{cache:'no-store'}).then(r=>r.ok&&/json/.test(r.headers.get('content-type')||'')?r.json():null);
-  req.then(j=>{ if(j&&Array.isArray(j.current)&&j.current.length){ milkApply(j); try{ officeRender(); }catch(e){} } }).catch(()=>{})
+  return req.then(j=>{ if(j&&Array.isArray(j.current)&&j.current.length){ milkApply(j); try{ officeRender(); }catch(e){} } }).catch(()=>{})
    .finally(()=>setTimeout(()=>{ window._mkLd=0; },30*60*1000)); }
-function milkApply(j){ const S=a=>(a||[]).filter(r=>r&&r.collectionDate).map(r=>({d:String(r.collectionDate).slice(0,10),l:+r.litres||0,kg:+r.kgms||0,scc:+r.scc||0,pct:+r.kgMSPercentage||0,cow:+r.milksolidsKgCowDay||0,q:r.rating||''})).sort((a,b)=>a.d<b.d?-1:1);
-  const C=S(j.current), Y=S(j.lastYear); if(!C.length) return; MILK_H={C,Y};
+// Converts raw Fonterra rows (fonterra-milk's current/lastYear arrays) into
+// this file's own short-keyed shape, oldest first. Shared by milkApply()
+// and ensureMilkHistory() so both use the same mapping.
+function milkRows(a){ return (a||[]).filter(r=>r&&r.collectionDate).map(r=>({d:String(r.collectionDate).slice(0,10),l:+r.litres||0,kg:+r.kgms||0,scc:+r.scc||0,pct:+r.kgMSPercentage||0,cow:+r.milksolidsKgCowDay||0,q:r.rating||''})).sort((a,b)=>a.d<b.d?-1:1); }
+function milkApply(j){ const C=milkRows(j.current), Y=milkRows(j.lastYear); if(!C.length) return; MILK_H={C,Y};
   const g=r=>r.kg>0, last=C[C.length-1].d, lastG=[...C].reverse().find(g)||C[C.length-1];   // the latest pickup has 0 kgMS until Fonterra has tested it – use the last graded one for kgMS/SCC
   const ly=d=>{ const t=new Date(d+'T12:00:00'); t.setFullYear(t.getFullYear()-1); return ymdL(t); }, sh=(d,n)=>ymdL(new Date(new Date(d+'T12:00:00').getTime()+n*864e5));
   const sum=(a,f,t)=>a.filter(r=>r.d>=f&&r.d<=t).reduce((x,r)=>x+r.kg,0), m0=lastG.d.slice(0,8)+'01', s0=(+lastG.d.slice(0,4)-(+lastG.d.slice(5,7)<6?1:0))+'-06-01';
@@ -2107,7 +2120,30 @@ function milkApply(j){ const S=a=>(a||[]).filter(r=>r&&r.collectionDate).map(r=>
   MILK.month={v:Math.round(mv),ly:mly?Math.round((mv/mly-1)*1000)/10:0}; MILK.season={v:Math.round(sv),ly:sly?Math.round((sv/sly-1)*1000)/10:0,tg:MILK.season.tg};
   const wk=Y.filter(r=>g(r)&&r.d>=ly(sh(lastG.d,-3))&&r.d<=ly(sh(lastG.d,3))), av=k=>wk.reduce((x,r)=>x+r[k],0)/wk.length;   // last year = same week a year earlier
   if(wk.length) MILK.ly={l:Math.round(av('l')),kg:Math.round(av('kg')*10)/10,scc:Math.round(av('scc')),pct:Math.round(av('pct')*100)/100,cow:Math.round(av('cow')*100)/100,cows:MILK.ly.cows};
-  MILK.cowKg=lastG.cow||null; MILK.totTo=lastG.d; MILK.live=true; MILK.asAt='live from Fonterra – latest pickup '+new Date(last+'T12:00:00').toLocaleDateString('en-NZ',{day:'numeric',month:'short'}); }
+  MILK.cowKg=lastG.cow||null; MILK.totTo=lastG.d; MILK.live=true; MILK.asAt='live from Fonterra – latest pickup '+new Date(last+'T12:00:00').toLocaleDateString('en-NZ',{day:'numeric',month:'short'});
+  // Real kgMS target (Gladvale's Budgets > Milk Targets) - the only target
+  // this function ever sets is MILK.target.kg/MILK.month.tg/MILK.season.tg;
+  // Litres/SCC are removed from the interface entirely (NO_TARGET above),
+  // kgMS%/cow-day/cows-into-vat remain unsourced.
+  milkApplyTargets(j.targets); }
+// Month to date's target is the real monthly figure directly; season's is
+// the sum of every month's real target entered so far this season (a month
+// with nothing entered yet contributes 0, same as not being counted); the
+// single-day kgMS tile approximates a daily figure (monthly target ÷ days
+// in that month - an assumed average, not a measurement). MILK.targetsReal
+// flags whether any of this is real yet, for the build-up chart's "Target"
+// vs "Target (example)" label.
+function milkApplyTargets(targets){
+  targets=Array.isArray(targets)?targets:[];
+  MILK.targetsReal=targets.length>0;
+  const ym=MILK.totTo?MILK.totTo.slice(0,7):null, monthTarget=ym&&targets.find(t=>t.month.slice(0,7)===ym);
+  if(monthTarget){
+    MILK.month.tg=monthTarget.targetKgMs;
+    const [ty,tm]=ym.split('-').map(Number);
+    MILK.target.kg=Math.round(monthTarget.targetKgMs/new Date(ty,tm,0).getDate()*10)/10;
+  }
+  if(targets.length) MILK.season.tg=targets.reduce((sum,t)=>sum+t.targetKgMs,0);
+}
 const MK=[ // key, label, unit, decimals, lower-is-better
   ['l','Litres','L',0],['kg','kgMS','kg',1],['scc','SCC','k/mL',0,1],['pct','kgMS %','%',2],['cows','Cows into vat','cows',0],['cow','kgMS / cow / day','kg',2]];
 // Litres and SCC never get a target badge/reference line, anywhere (the main
@@ -2122,7 +2158,7 @@ const mFmt=(v,d)=>v==null?'…':Number(v).toLocaleString('en-NZ',{minimumFractio
 function mDelta(v,ref,low,lab){ if(v==null||!ref) return `<span class="mdl">– ${lab}</span>`; const pc=Math.round((v-ref)/ref*1000)/10, good=low?pc<=0:pc>=0;
   return `<span class="mdl" style="color:${pc===0?'#666':good?'#2e7d32':'#d50000'}">${pc>0?'▲':pc<0?'▼':'●'} ${pc>0?'+':''}${pc}% ${lab}</span>`; }
 // target to date: month = daily kgMS target × days of the month up to the last graded pickup; season = MILK.season.tg (example until the database is connected)
-function mTgTD(x){ if(x==='season') return MILK.season.tg; const g=MILK.pickups.find(r=>r[2]!=null); return g?MILK.target.kg*new Date(g[0]+'T12:00:00').getDate():null; }
+function mTgTD(x){ if(x==='season') return MILK.season.tg; if(MILK.month.tg!=null) return MILK.month.tg; const g=MILK.pickups.find(r=>r[2]!=null); return g?MILK.target.kg*new Date(g[0]+'T12:00:00').getDate():null; }
 const mDay=d=>d?new Date(d+'T12:00:00').toLocaleDateString('en-NZ',{day:'numeric',month:'short'}):'';
 function milkTable(){ return `<table class="mkt"><tr><th>Date</th><th>Litres</th><th>kgMS</th><th>SCC</th><th>kgMS %</th><th>Quality</th></tr>${MILK.pickups.map(r=>`<tr><td>${mDay(r[0])}</td><td>${mFmt(r[1],0)}</td><td>${mFmt(r[2],1)}</td><td>${mFmt(r[3],0)}</td><td>${r[2]!=null?mFmt(r[2]/r[1]*100,2):'…'}</td><td>${r[4]||'…'}</td></tr>`).join('')}</table>`; }
 function milkBlock(){ const N=milkNow();
@@ -2142,24 +2178,74 @@ function milkSeriesEx(k,days){ // example history ending in the real pickups
   const first=MILK.pickups[MILK.pickups.length-1][0], out=[], ly=[]; for(let i=days-1;i>=0;i--){ const t=now.getTime()-i*864e5, ds=new Date(t).toISOString().slice(0,10), sea=Math.sin((i+20)/60);
     const ex=base*(0.97+0.04*sea+(rnd()-0.5)*0.02); if(real[ds]!=null) out.push([t,real[ds]]); else if(ds<first) out.push([t,ex]); ly.push([t,(MILK.ly[k]||base)*(0.97+0.04*sea+(rnd()-0.5)*0.02)]); }
   return {out,ly}; }
-function milkSheet(k,days){ days=days||30; const m=MK.find(x=>x[0]===k)||[k,k==='season'?'Season to date':'Month to date','kgMS',0], N=milkNow(), [_,lab,u,d,low]=m, tot=k==='season'||k==='month';
+// Extends MILK_H backward to cover fromStr, if it doesn't already - lets a
+// wide trend window (90/180 days) reach further back than the page-load
+// fetch covered, instead of falling back to fabricated example history for
+// that part. A no-op once MILK_H already reaches back far enough.
+function ensureMilkHistory(fromStr){
+  if(!MILK_H||!MILK_H.C.length) return Promise.resolve();
+  const earliest=MILK_H.C[0].d;
+  if(fromStr>=earliest) return Promise.resolve();
+  const end=new Date(earliest+'T12:00:00'); end.setDate(end.getDate()-1);
+  const url=`/api/farm-map/fonterra-milk?from=${fromStr}&to=${end.toISOString().slice(0,10)}`;
+  return fetch(url).then(r=>r.ok?r.json():null).then(j=>{
+    if(j&&Array.isArray(j.current)&&j.current.length) MILK_H.C=milkRows(j.current).concat(MILK_H.C);
+    if(j&&Array.isArray(j.lastYear)&&j.lastYear.length) MILK_H.Y=milkRows(j.lastYear).concat(MILK_H.Y);
+  }).catch(()=>{});
+}
+function milkSheet(k,days){
+  if(milkLoadPromise&&!milkLoadSettled){
+    // Still waiting on the page's first real-data fetch - show a loading
+    // state instead of rendering once from placeholder numbers that would
+    // then never update once the real fetch lands.
+    openSheet('<h2>Loading…</h2>');
+    milkLoadPromise.then(()=>milkSheet(k,days));
+    return;
+  }
+  milkSheetReady(k,days);
+}
+function milkSheetReady(k,days){ days=days||30; const m=MK.find(x=>x[0]===k)||[k,k==='season'?'Season to date':'Month to date','kgMS',0], N=milkNow(), [_,lab,u,d,low]=m, tot=k==='season'||k==='month';
   const v=tot?MILK[k].v:N[k][0], tg=tot?mTgTD(k):MILK.target[k], ly=tot?Math.round(MILK[k].v/(1+MILK[k].ly/100)):MILK.ly[k];
   openSheet(`<h2>${lab}</h2><div class="sub">Fonterra ${MILK.supplier} · ${tot?'kgMS':'latest '+(N[k][1]?mDay(N[k][1]):'value')}</div>
    <div class="kv"><div>${tot?'So far':'Now'}<b style="font-size:22px">${mFmt(v,d)} ${u}</b></div>${tot?`<div>Target to date<b>${mFmt(tg,0)} kgMS</b>${mDelta(v,tg,0,'')}</div><div>Last year to date<b>${mFmt(ly,0)} kgMS</b>${mDelta(1+MILK[k].ly/100,1,0,'')}</div>`:`${NO_TARGET.includes(k)?'':`<div>Target<b>${mFmt(tg,d)} ${u}</b>${mDelta(v,tg,low,'')}</div>`}<div>Last year<b>${mFmt(ly,d)} ${u}</b>${mDelta(v,ly,low,'')}</div>`}</div>
-   <div class="ofcat" style="margin-top:10px">Trend</div><div class="sgr" ${tot?'style="display:none"':''}>${[14,30,90,180].map(x=>`<button class="btn ${x===days?'':'alt'}" data-mkd="${x}">${RLAB(x)}</button>`).join('')}</div><div id="mkCh"></div>
+   <div class="ofcat" style="margin-top:10px">Trend</div><div class="sgr" ${tot?'style="display:none"':''}>${[14,30,90,180].map(x=>`<button class="btn ${x===days?'':'alt'}" data-mkd="${x}">${RLAB(x)}</button>`).join('')}</div><div id="mkCh">Loading…</div>
    <div class="ofcat" style="margin-top:10px">Last ${MILK.pickups.length} pickups</div>${milkTable()}
-   <p class="pfnote">${MILK.live?`All pickups, totals, last year and the graph are ${MILK.asAt}. The green target line is still an example until the Budgeting tab is ready.`:`The last pickups are from Farm Source (${MILK.asAt}). Earlier history, targets and last year are example values until the database is connected.`}</p>`);
-  let cfg; if(tot&&MILK_H){ const end=MILK.totTo, st=k==='month'?end.slice(0,8)+'01':(+end.slice(0,4)-(+end.slice(5,7)<6?1:0))+'-06-01', T=d=>new Date(d+'T12:00:00').getTime(), up=d=>{ const t=new Date(d+'T12:00:00'); t.setFullYear(t.getFullYear()+1); return ymdL(t); };
-      let c=0, c2=0; const cum=MILK_H.C.filter(r=>r.d>=st&&r.d<=end).map(r=>[T(r.d),c+=r.kg]), lyc=MILK_H.Y.map(r=>({d:up(r.d),kg:r.kg})).filter(r=>r.d>=st&&r.d<=end).map(r=>[T(r.d),c2+=r.kg]);
-      cfg={unit:' kgMS',yMin:0,series:[{name:(k==='month'?'Month':'Season')+' to date',color:'#1565c0',pts:cum},{name:'Target (example)',color:'#2e7d32',dash:true,pts:[[T(st),0],[T(end),tg]]},{name:'Last year',color:'#9e9e9e',dash:true,pts:lyc}]}; }
-  else if(tot){ const g=MILK.pickups.find(r=>r[2]!=null), end=new Date((g?g[0]:MILK.pickups[0][0])+'T12:00:00'), st=k==='month'?new Date(end.getFullYear(),end.getMonth(),1,12):new Date(end.getMonth()>=5?end.getFullYear():end.getFullYear()-1,5,1,12);
+   <p class="pfnote">${MILK.live?`All pickups, totals, last year and the graph are ${MILK.asAt}.${MILK.targetsReal?'':' The green target line is still an example.'}`:`The last pickups are from Farm Source (${MILK.asAt}). Earlier history, targets and last year are example values until the database is connected.`}</p>`);
+  document.querySelectorAll('[data-mkd]').forEach(b=>b.onclick=()=>milkSheet(k,+b.dataset.mkd));
+  if(tot&&MILK_H){
+    const end=MILK.totTo, st=k==='month'?end.slice(0,8)+'01':(+end.slice(0,4)-(+end.slice(5,7)<6?1:0))+'-06-01', T=d=>new Date(d+'T12:00:00').getTime(), up=d=>{ const t=new Date(d+'T12:00:00'); t.setFullYear(t.getFullYear()+1); return ymdL(t); };
+    let c=0, c2=0; const cum=MILK_H.C.filter(r=>r.d>=st&&r.d<=end).map(r=>[T(r.d),c+=r.kg]), lyc=MILK_H.Y.map(r=>({d:up(r.d),kg:r.kg})).filter(r=>r.d>=st&&r.d<=end).map(r=>[T(r.d),c2+=r.kg]);
+    // yMax explicit, not auto: the Target line is a flat/diagonal reference,
+    // which doesn't factor into drawChart()'s own y-axis auto-scaling (only
+    // plotted series points do), so it can run off the top of the chart
+    // when progress-so-far sits far below the whole-period target.
+    const yMax=Math.max(tg||0,...cum.map(p=>p[1]),...lyc.map(p=>p[1]),1);
+    const cfg={unit:' kgMS',yMin:0,yMax,series:[{name:(k==='month'?'Month':'Season')+' to date',color:'#1565c0',pts:cum},{name:MILK.targetsReal?'Target':'Target (example)',color:'#2e7d32',dash:true,pts:[[T(st),0],[T(end),tg]]},{name:'Last year',color:'#9e9e9e',dash:true,pts:lyc}]};
+    drawChart(document.getElementById('mkCh'),cfg);
+    return;
+  }
+  if(tot){ const g=MILK.pickups.find(r=>r[2]!=null), end=new Date((g?g[0]:MILK.pickups[0][0])+'T12:00:00'), st=k==='month'?new Date(end.getFullYear(),end.getMonth(),1,12):new Date(end.getMonth()>=5?end.getFullYear():end.getFullYear()-1,5,1,12);
       const n=Math.round((end-st)/864e5)+1; let seed=n*31; const rnd=()=>(seed=seed*16807%2147483647)/2147483647, w=[]; for(let i=0;i<n;i++) w.push(k==='season'?(0.35+Math.min(1,i/90))*(0.95+rnd()*0.1):0.95+rnd()*0.1);
       const sw=w.reduce((a,b)=>a+b,0); let c=0; const cum=w.map((x,i)=>{ c+=x; return [st.getTime()+i*864e5,v*c/sw]; });
-      cfg={ph:true,phText:'EXAMPLE build-up – the end point is the Farm Source total',unit:' kgMS',yMin:0,series:[{name:(k==='month'?'Month':'Season')+' to date',color:'#1565c0',pts:cum},
-        {name:'Target',color:'#2e7d32',dash:true,pts:cum.map(p=>[p[0],p[1]*tg/v])},{name:'Last year',color:'#9e9e9e',dash:true,pts:cum.map(p=>[p[0],p[1]*ly/v])}]}; }
-  else { const s=milkSeries(k,days); cfg={ph:!MILK_H,phText:'EXAMPLE history before 9 Nov – last pickups are real',unit:' '+u,series:[{name:'This season',color:'#1565c0',pts:s.out},{name:'Last year',color:'#9e9e9e',dash:true,pts:s.ly}]}; if(tg&&!NO_TARGET.includes(k)) cfg.refs=[[tg,'#2e7d32','Target']]; }
-  drawChart(document.getElementById('mkCh'),cfg);
-  document.querySelectorAll('[data-mkd]').forEach(b=>b.onclick=()=>milkSheet(k,+b.dataset.mkd)); }
+      const cfg={ph:true,phText:'EXAMPLE build-up – the end point is the Farm Source total',unit:' kgMS',yMin:0,series:[{name:(k==='month'?'Month':'Season')+' to date',color:'#1565c0',pts:cum},
+        {name:'Target',color:'#2e7d32',dash:true,pts:cum.map(p=>[p[0],p[1]*tg/v])},{name:'Last year',color:'#9e9e9e',dash:true,pts:cum.map(p=>[p[0],p[1]*ly/v])}]};
+      drawChart(document.getElementById('mkCh'),cfg);
+      return;
+  }
+  // Single-day tiles: real daily history from MILK_H once it covers the
+  // requested window, extended on demand (ensureMilkHistory) if it doesn't
+  // yet. Falls back to the original fabricated history if the real fetch
+  // never loaded at all (not signed in, or the call failed) - see
+  // milkSeries()'s own fallback branch.
+  const now=new Date(); now.setHours(12,0,0,0);
+  const startDateStr=new Date(now.getTime()-(days-1)*864e5).toISOString().slice(0,10);
+  Promise.resolve(MILK_H?ensureMilkHistory(startDateStr):null).then(()=>{
+    const box=document.getElementById('mkCh'); if(!box) return; // sheet closed/replaced since
+    const s=milkSeries(k,days);
+    const cfg={ph:!MILK_H,phText:'EXAMPLE history before 9 Nov – last pickups are real',unit:' '+u,series:[{name:'This season',color:'#1565c0',pts:s.out},{name:'Last year',color:'#9e9e9e',dash:true,pts:s.ly}]};
+    if(tg&&!NO_TARGET.includes(k)) cfg.refs=[[tg,'#2e7d32','Target']];
+    drawChart(box,cfg);
+  }).catch(()=>{ const box=document.getElementById('mkCh'); if(box) box.textContent='Could not load the data'; }); }
 // ---- Effluent system run from today's daily effluent checklist (submitting it = pressing Start on the pods)
 function effLive(){ const T=ENV&&ENV.eff&&ENV.eff.today; if(!T||T['Permitted to start']==='No') return null;
   const c=(ENV&&ENV.calc)||{}, pod=parseFloat(T['Pod run time (min)'])||0, mx=parseFloat(T['Max run time (h)'])||0, D=parseFloat(c.lines)||3, rate=parseFloat(c.rate)||null;
@@ -3317,7 +3403,7 @@ function jbWire(panel){
       <p><b>AM milking${roTimes('AM')}:</b> ${on.am.map(ESC).join(', ')||'–'}<br><b>PM milking${roTimes('PM')}:</b> ${on.pm.map(ESC).join(', ')||'–'}</p><table><tr><th>Job</th><th>When</th><th>Who</th><th>Notes</th><th>Done</th></tr>${L().map(j=>`<tr><td>${ESC(j.job)}</td><td>${j.slot}</td><td>${ESC(j.who||'')}</td><td>${ESC(j.note||'')}</td><td>${j.done?'✓':''}</td></tr>`).join('')}</table></body></html>`); w.document.close(); w.focus(); setTimeout(()=>w.print(),300); };
 }
 function officeLoad(){
-  milkLoad();   // live Fonterra milk when running inside the Gladvale database app
+  if(!milkLoadPromise) milkLoadPromise=milkLoad().then(()=>{ milkLoadSettled=true; }); else milkLoad();   // live Fonterra milk when running inside the Gladvale database app
   COND=null; if(!cwTimer&&!cwPick) CULT=CULT&&CULT.seeded?CULT:null; if(!jbTimer) JOBS=null; ROSTER_STALE=true;   // reload the hourly nitrogen log (and roster) with each 10-minute refresh
   const q='?farm='+encodeURIComponent(META.name);
   Promise.all([fetch(SUGGEST_URL+q).then(r=>r.json()).then(d=>{ sgData=d; sgDraw(); if(!(OFTAB==='ck'&&window._ckDirty)&&!window._etDirty) officeRender(); }).catch(()=>{}),
