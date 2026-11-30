@@ -2082,7 +2082,7 @@ function nTile(){
 // ---- Milk production (Fonterra) – pickups from the Fonterra Farm Source page for supply number 31711 GV1.
 // PLACEHOLDER until the database feed is connected: the 5 pickups and season/month totals below were copied from Farm Source on 13 Nov 2026;
 // cows into vat, targets, last-year values and the history graph are example values to be replaced from the database.
-const MILK={supplier:'31711 GV1', asAt:'13 Nov 2026, 11:11 am', season:{v:249077,ly:6.7,tg:240000}, month:{v:22103,ly:3.5}, cows:1100,
+const MILK={supplier:'31711 GV1', asAt:'13 Nov 2026, 11:11 am', season:{v:249077,ly:6.7,tg:240000}, month:{v:22103,ly:3.5}, cows:950, // cows: placeholder, matches the database app's own copy of this page until a real herd-count source exists
   pickups:[['2026-11-13',21492,null,null,''],['2026-11-12',20799,null,156,'Quality'],['2026-11-11',20916,1909.7,168,'Quality'],['2026-11-10',20200,1852.5,161,'Quality'],['2026-11-09',22396,2071.2,167,'Quality']],
   target:{l:21000,kg:1900,scc:150,pct:9.0,cow:1.75,cows:1100}, ly:{l:20500,kg:1840,scc:175,pct:8.98,cow:1.7,cows:1080}};
 // ---- LIVE milk (1 Dec 2026): when this page runs inside the Gladvale database app (Cedrick's /legacy/gv1.html) it calls the
