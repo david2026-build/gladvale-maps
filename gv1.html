@@ -804,6 +804,8 @@ padding:8px 18px calc(18px + env(safe-area-inset-bottom));transform:translateY(1
 .ofh{padding:8px 16px 2px;font-weight:800;font-size:12px;letter-spacing:.5px;color:#2e5e2a;cursor:pointer}.ofh span{font-weight:500;color:#888;letter-spacing:0}
 .ofr{padding:4px 16px 4px}.ofcat{font-size:10.5px;font-weight:800;color:#5b6b55;letter-spacing:.6px;text-transform:uppercase;margin:2px 0 3px;border-bottom:1px solid #e6ebe2;padding-bottom:2px}
 .mkg{grid-template-columns:repeat(auto-fill,minmax(150px,1fr))}.mkt1 b{font-size:17px}.mku{font-size:10px;color:#666}.mdl{display:block;font-size:10.5px;font-weight:700;line-height:1.3;white-space:nowrap}.mkdb{color:#8d6e63!important}
+.mksk{display:inline-block;background:linear-gradient(90deg,#e2e2e2 25%,#ececec 37%,#e2e2e2 63%);background-size:400% 100%;border-radius:4px;animation:mkshine 1.4s ease infinite}@keyframes mkshine{0%{background-position:100% 50%}100%{background-position:0% 50%}}
+.mkerr{text-align:center;padding:14px 8px;color:#666;font-size:12.5px;line-height:1.5}.mkerr .btn{margin-top:8px}
 .mkd{margin-top:6px;font-size:12px}.mkd summary{cursor:pointer;color:#2e5e2a;font-weight:700}.mkt{width:100%;border-collapse:collapse;font-size:12px;margin-top:4px}.mkt th{text-align:left;border-bottom:1px solid #ccc;padding:3px 4px}.mkt td{border-bottom:1px solid #eee;padding:3px 4px}.mkn{display:block;color:#777;font-size:10.5px;margin-top:4px}
 .pbst{display:grid;grid-template-columns:1.3fr 1fr;gap:10px;border:2px solid;border-radius:10px;padding:8px 10px;margin-bottom:6px;background:#fff}.pbst small{display:block;font-size:10.5px;color:#666;font-weight:700}.pbst b{font-size:inherit}.pbst>div>b{display:block;font-size:20px}.pbst span{display:block;font-size:11.5px;color:#444;line-height:1.4}
 .prck label{display:flex!important;flex-direction:row!important;align-items:center;gap:8px;justify-content:flex-start;text-align:left}.prck input{width:auto!important;margin:0!important;flex:0 0 auto}
@@ -2105,8 +2107,13 @@ function milkLoad(){ if(window._mkLd||location.protocol==='file:') return Promis
   const req=onPages
    ? fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'fonterra',farm:META.name})}).then(r=>r.json()).then(j=>j&&j.ok?j:null)
    : fetch('/api/farm-map/fonterra-milk',{cache:'no-store'}).then(r=>r.ok&&/json/.test(r.headers.get('content-type')||'')?r.json():null);
-  return req.then(j=>{ if(j&&Array.isArray(j.current)&&j.current.length){ milkApply(j); try{ officeRender(); }catch(e){} } }).catch(()=>{})
-   .finally(()=>setTimeout(()=>{ window._mkLd=0; },30*60*1000)); }
+  return req.then(j=>{ if(j&&Array.isArray(j.current)&&j.current.length) milkApply(j); }).catch(()=>{})
+   // officeRender() runs here unconditionally (success, no-data, or a hard
+   // fetch failure alike) - not just on success. A failed/empty fetch
+   // leaving nothing re-rendered would otherwise leave the skeleton state
+   // on screen forever, since nothing else is guaranteed to re-render the
+   // page again once milkLoadSettled flips true.
+   .finally(()=>{ try{ officeRender(); }catch(e){} setTimeout(()=>{ window._mkLd=0; },30*60*1000); }); }
 // Converts raw Fonterra rows (fonterra-milk's current/lastYear arrays) into
 // this file's own short-keyed shape, oldest first. Shared by milkApply()
 // and ensureMilkHistory() so both use the same mapping.
@@ -2161,13 +2168,48 @@ function mDelta(v,ref,low,lab){ if(v==null||!ref) return `<span class="mdl">– 
 function mTgTD(x){ if(x==='season') return MILK.season.tg; if(MILK.month.tg!=null) return MILK.month.tg; const g=MILK.pickups.find(r=>r[2]!=null); return g?MILK.target.kg*new Date(g[0]+'T12:00:00').getDate():null; }
 const mDay=d=>d?new Date(d+'T12:00:00').toLocaleDateString('en-NZ',{day:'numeric',month:'short'}):'';
 function milkTable(){ return `<table class="mkt"><tr><th>Date</th><th>Litres</th><th>kgMS</th><th>SCC</th><th>kgMS %</th><th>Quality</th></tr>${MILK.pickups.map(r=>`<tr><td>${mDay(r[0])}</td><td>${mFmt(r[1],0)}</td><td>${mFmt(r[2],1)}</td><td>${mFmt(r[3],0)}</td><td>${r[2]!=null?mFmt(r[2]/r[1]*100,2):'…'}</td><td>${r[4]||'…'}</td></tr>`).join('')}</table>`; }
-function milkBlock(){ const N=milkNow();
-  return `<div class="ofr ${MILK.live?'':'phsec'}"><div class="ofcat">Milk production · Fonterra ${MILK.supplier} ${MILK.live?'<span class="lvchip live">● live from Fonterra</span>':'<span class="lvchip ph">placeholder</span>'}</div>
+// Shown instead of the real tiles until the page's first milkLoad() call
+// settles (milkLoadSettled) - skeleton bars rather than static placeholder
+// numbers, so there's nothing that looks like a real reading before the
+// real fetch has actually had a chance to land. Tiles keep their
+// data-milk attribute (same click-wiring as the real ones), so tapping
+// one while still loading opens milkSheet()'s own "Loading…" panel rather
+// than doing nothing. Never shown again after the first settle, including
+// on the 10-minute background refreshes.
+function milkBlockSkeleton(){
+  const tile=(k,lab)=>`<div class="oft mkt1" data-milk="${k}"><small>${lab}</small><div class="mksk" style="width:56%;height:17px;margin:2px 0 3px"></div><div class="mksk" style="width:78%;height:10.5px"></div></div>`;
+  return `<div class="ofr"><div class="ofcat">Milk production · Fonterra ${MILK.supplier} <span class="lvchip ph">loading…</span></div>
+   <div class="ofg mkg">${MK.map(([k,lab])=>tile(k,lab)).join('')}
+     ${tile('month','Month to date')}${tile('season','Season to date')}</div>
+   <small class="mkn">Loading live milk production data from Fonterra…</small></div>`;
+}
+// Shown once the first milkLoad() call settles without ever getting real
+// data (fetch failed, backend down, etc.) - no numbers that could be
+// mistaken for real ones, just an explicit failure and a way to try
+// again. A LATER background refresh failing (the page already has real
+// data from an earlier successful load) never reaches this - MILK.live
+// stays true forever once achieved, so the tiles keep showing the last
+// real data instead, deliberately.
+function milkBlockFailed(){
+  return `<div class="ofr"><div class="ofcat">Milk production · Fonterra ${MILK.supplier} <span class="lvchip ph">⚠ couldn't load</span></div>
+   <div class="mkerr">Couldn't load live Fonterra data right now.<br><button class="btn" data-milkretry>Retry</button></div></div>`;
+}
+// Re-attempts the first load after milkBlockFailed() shows - resets the
+// 30-minute window._mkLd lock milkLoad() otherwise sits behind. Shows the
+// skeleton again (via milkLoadSettled=false) while it's in flight -
+// milkSheet()'s own loading guard picks this up too, so a tile tapped
+// mid-retry shows "Loading…" rather than the stale failed state.
+function milkRetry(){
+  window._mkLd=0; milkLoadSettled=false; officeRender();
+  milkLoad().then(()=>{ milkLoadSettled=true; try{ officeRender(); }catch(e){} });
+}
+function milkBlock(){ if(!milkLoadSettled) return milkBlockSkeleton(); if(!MILK.live) return milkBlockFailed(); const N=milkNow();
+  return `<div class="ofr"><div class="ofcat">Milk production · Fonterra ${MILK.supplier} <span class="lvchip live">● live from Fonterra</span></div>
    <div class="ofg mkg">${MK.map(([k,lab,u,d,low])=>`<div class="oft mkt1" data-milk="${k}"><small>${lab}${N[k][1]?' · '+mDay(N[k][1]):''}</small><b>${mFmt(N[k][0],d)}</b> <span class="mku">${u}</span>${k==='cows'?'<em class="mkdb">from database</em>':''}
      ${NO_TARGET.includes(k)?'':mDelta(N[k][0],MILK.target[k],low,'target')}${mDelta(N[k][0],MILK.ly[k],low,'last year')}</div>`).join('')}
      ${['month','season'].map(x=>`<div class="oft mkt1" data-milk="${x}"><small>${x==='month'?'Month':'Season'} to date</small><b>${mFmt(MILK[x].v,0)}</b> <span class="mku">kgMS</span>${mDelta(MILK[x].v,mTgTD(x),0,'target')}${mDelta(1+MILK[x].ly/100,1,0,'last year')}</div>`).join('')}</div>
    <details class="mkd"><summary>Last ${MILK.pickups.length} pickups (Fonterra)</summary>${milkTable()}</details>
-   <small class="mkn">${MILK.live?`Pickups, month and season totals, last year (same week a year ago) and the graphs are ${MILK.asAt}. The newest pickup shows litres only until Fonterra has tested it. Cows into vat and the targets are still example values until the database Budgeting tab is ready · tap a tile for its trend`:`Copied from Farm Source ${MILK.asAt} · cows into vat, targets, last year and graphs are example values until the database is connected · tap a tile for its trend`}</small></div>`; }
+   <small class="mkn">Pickups, month and season totals, last year (same week a year ago) and the graphs are ${MILK.asAt}. The newest pickup shows litres only until Fonterra has tested it. Cows into vat and the targets are still example values until the database Budgeting tab is ready · tap a tile for its trend</small></div>`; }
 function milkSeries(k,days){ if(MILK_H) return milkSeriesLive(k,days); return milkSeriesEx(k,days); }
 function milkSeriesLive(k,days){ const f={l:'l',kg:'kg',scc:'scc',pct:'pct',cow:'cow'}[k], from=ymdL(new Date(Date.now()-days*864e5)), up=d=>{ const t=new Date(d+'T12:00:00'); t.setFullYear(t.getFullYear()+1); return t.getTime(); };
   if(!f) return {out:[[Date.now(),MILK.cows]],ly:[]}; const ok=r=>f==='l'?r.l>0:r.kg>0&&(f!=='scc'||r.scc>0);
@@ -3121,6 +3163,7 @@ function officeRender(){
     if(OFTAB==='ck'&&nt!=='ck') window._ckDirty=false; if(nt!==OFTAB) window._etDirty=false; OFTAB=nt; if(EFFG.includes(nt)) try{ localStorage.setItem('gvmap.effsub',nt); }catch(e){} try{ localStorage.setItem('gvmap.oftab',OFTAB); }catch(e){} officeRender(); panel.scrollTop=0; });
   const toMap=()=>{ if(innerWidth<=820){ document.body.classList.add('mapmode'); setTimeout(()=>map.invalidateSize(),60); } };
   panel.querySelectorAll('[data-milk]').forEach(t=>t.onclick=()=>milkSheet(t.dataset.milk));
+  panel.querySelectorAll('[data-milkretry]').forEach(b=>b.onclick=milkRetry);
   panel.querySelectorAll('[data-fid]').forEach(t=>t.onclick=()=>{ toMap(); const f=by('farminfo').find(x=>x.properties.fid===t.dataset.fid); if(!f) return; const c=f.geometry.coordinates; map.setView([c[1],c[0]],19); fiSheet(f); });
   document.body.classList.toggle('wide',OFTAB==='ideas'||OFTAB==='cw'||OFTAB==='ro'||OFTAB==='jb'||OFTAB==='board'||OFTAB==='eb'||OFTAB==='mt'||OFTAB==='cam'||OFTAB==='pf'); setTimeout(()=>map.invalidateSize(),50);
   panel.querySelectorAll('.mb tr[data-id]').forEach(tr=>tr.onclick=()=>{ const s=sgData.find(x=>x.id===tr.dataset.id); if(!s) return; toMap();
