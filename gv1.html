@@ -3446,7 +3446,15 @@ function jbWire(panel){
       <p><b>AM milking${roTimes('AM')}:</b> ${on.am.map(ESC).join(', ')||'–'}<br><b>PM milking${roTimes('PM')}:</b> ${on.pm.map(ESC).join(', ')||'–'}</p><table><tr><th>Job</th><th>When</th><th>Who</th><th>Notes</th><th>Done</th></tr>${L().map(j=>`<tr><td>${ESC(j.job)}</td><td>${j.slot}</td><td>${ESC(j.who||'')}</td><td>${ESC(j.note||'')}</td><td>${j.done?'✓':''}</td></tr>`).join('')}</table></body></html>`); w.document.close(); w.focus(); setTimeout(()=>w.print(),300); };
 }
 function officeLoad(){
-  if(!milkLoadPromise) milkLoadPromise=milkLoad().then(()=>{ milkLoadSettled=true; }); else milkLoad();   // live Fonterra milk when running inside the Gladvale database app
+  // The explicit officeRender() here (not just the one already inside
+  // milkLoad()'s own .finally()) matters: that one fires before this
+  // .then() gets a chance to flip milkLoadSettled to true, so without
+  // this, the tile grid stays stuck on the skeleton forever even once the
+  // real data has actually landed - tapping a stuck-skeleton tile still
+  // correctly opened the real chart (milkSheet()'s own guard read the by-
+  // then-accurate settled state), it was only the overview grid that
+  // never got the memo. Mirrors the same pattern milkRetry() already uses.
+  if(!milkLoadPromise) milkLoadPromise=milkLoad().then(()=>{ milkLoadSettled=true; try{ officeRender(); }catch(e){} }); else milkLoad();   // live Fonterra milk when running inside the Gladvale database app
   COND=null; if(!cwTimer&&!cwPick) CULT=CULT&&CULT.seeded?CULT:null; if(!jbTimer) JOBS=null; ROSTER_STALE=true;   // reload the hourly nitrogen log (and roster) with each 10-minute refresh
   const q='?farm='+encodeURIComponent(META.name);
   Promise.all([fetch(SUGGEST_URL+q).then(r=>r.json()).then(d=>{ sgData=d; sgDraw(); if(!(OFTAB==='ck'&&window._ckDirty)&&!window._etDirty) officeRender(); }).catch(()=>{}),
