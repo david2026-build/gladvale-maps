@@ -936,7 +936,13 @@ details.xnote{margin:4px 0 6px}details.xnote>summary{cursor:pointer;color:#5b6b5
 .etr .eallst{margin:4px 0 10px;padding:8px 10px;border-radius:8px;background:#fff4e5;border:1px solid #ffcc80;color:#8a5000;font-size:13px}.etr .eallst.ok{background:#e8f5e9;border-color:#a5d6a7;color:#1b5e20}
 .ckf .etph{margin:10px 0;padding:10px;border:1px dashed #b7c7bb;border-radius:10px;background:#f8fbf9}.ckf .etph small{color:#666}.ckf .etph label{margin-top:6px;display:inline-block}.ckf .etph img{display:block;max-width:220px;max-height:220px;margin-top:8px;border-radius:8px}
 .ckf .eallbox{background:#fff8e1;border:1px solid #ffe082;border-radius:8px;padding:8px}
-.ntile .nhist,.gtile .nhist{display:block;margin-top:6px}.nstrip{display:flex;height:16px;border-radius:4px;overflow:hidden;margin:6px 0 2px;cursor:pointer}.nstrip i{flex:1}
+.ntile .nhist,.gtile .nhist{display:block;margin-top:6px}.nrbar{position:relative;height:14px;border-radius:7px;margin:8px 0 4px;background:linear-gradient(90deg,#c62828 0%,#c62828 30%,#ef6c00 52%,#f9a825 70%,#2e7d32 84%,#1b5e20 100%)}.nrbar i{position:absolute;top:-4px;width:4px;height:22px;background:#111;border-radius:2px;transform:translateX(-2px)}
+.nrparts{display:flex;gap:6px;flex-wrap:wrap;margin:6px 0}.nrparts span{border:1px solid #ddd;border-radius:8px;padding:3px 8px;font-size:12.5px}.nrparts b{font-size:15px}
+.nrt{border-collapse:collapse;width:100%;font-size:13px}.nrt th,.nrt td{border:1px solid #ddd;padding:4px 5px;text-align:center}.nrt th{background:#f3f3f0}.nrt td.c{color:#fff;font-weight:800}.nrt td.cur{outline:3px solid #111;outline-offset:-3px}
+.nrt input{width:44px;text-align:center;font:inherit;font-weight:700;padding:4px 2px;border:1px solid #bbb;border-radius:5px}.nrt input:disabled{border-color:transparent;background:transparent;color:#111}
+.nrs{display:grid;grid-template-columns:minmax(0,1fr) 70px;gap:0 10px;align-items:center;margin:2px 0}.nrs input[type=range]{grid-column:1/-1;width:100%}.nrs output{text-align:right;font-weight:800}
+.nrsc{overflow-x:auto}
+.nstrip{display:flex;height:16px;border-radius:4px;overflow:hidden;margin:6px 0 2px;cursor:pointer}.nstrip i{flex:1}
 .nlegend{display:flex;justify-content:space-between;font-size:10.5px;color:#777}.nhbtn{border:1px solid #c9d6cc;background:#fff;border-radius:12px;padding:2px 9px;font-size:12px;cursor:pointer;color:#245}
 .nchg{width:100%;border-collapse:collapse;font-size:13px;margin-top:8px}.nchg td{border-bottom:1px solid #eee;padding:4px 6px;vertical-align:top}.nchg .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px}
 .mtt small.mtlv,.note small.mtlv{background:#e8f5e9;color:#1b5e20;border:1px solid #a5d6a7;border-radius:8px;padding:0 6px;font-size:10.5px;font-weight:700}
@@ -2111,9 +2117,51 @@ function condLoad(days,cb){ if(!STAFF.tok) return; if(!cb&&(COND||condLoading)) 
     if(!cb||(days||7)<=7){ COND=r.rows||[]; } if(cb) cb(r.rows||[]); else if(OFTAB==='info'||OFTAB==='pf') officeRender(); }).catch(()=>{ condLoading=false; }); }
 const NCOL={Green:'#2e7d32',Orange:'#ef6c00',Red:'#c62828'}, NLAB={Green:'Good to apply',Orange:'Marginal',Red:"Don't apply"};
 const condMs=h=>new Date(h.replace(' ','T')+':00').getTime();
-function condStrip(rows,days){ const t1=Date.now(), t0=t1-days*864e5, by={}; rows.forEach(r=>{ by[Math.floor(condMs(r[0])/36e5)]=r[5]; });
+function condStrip(rows,days){ const t1=Date.now(), t0=t1-days*864e5, by={}; rows.forEach(r=>{ by[Math.floor(condMs(r[0])/36e5)]=r[9]!=null?'p'+r[9]:r[5]; });
   const cells=[]; let cur=null; for(let h=Math.floor(t0/36e5); h<=Math.floor(t1/36e5); h++){ if(by[h]) cur=by[h]; else if(cur==null){ const pr=rows.filter(r=>condMs(r[0])<=h*36e5).pop(); cur=pr?pr[5]:null; } cells.push(by[h]||cur); }
-  return `<div class="nstrip" title="Nitrogen conditions, last ${days} days (hourly)">${cells.map(c=>`<i style="background:${c?NCOL[c]:'#e0e0e0'}"></i>`).join('')}</div><div class="nlegend"><span>${new Date(t0).toLocaleDateString('en-NZ',{weekday:'short',day:'numeric'})}</span><span>now</span></div>`; }
+  return `<div class="nstrip" title="Nitrogen conditions, last ${days} days (hourly)">${cells.map(c=>`<i style="background:${!c?'#e0e0e0':c[0]==='p'?nrCol(+c.slice(1)):NCOL[c]}"></i>`).join('')}</div><div class="nlegend"><span>${new Date(t0).toLocaleDateString('en-NZ',{weekday:'short',day:'numeric'})}</span><span>now</span></div>`; }
+// ---- Nitrogen rules detail (opens beside the dashboard). Everyone can look and try other conditions; only David (manager PIN) can change the rules.
+let NRX=null, NRedit=null;
+function nrSheet(){ const R0=nrRules(nrR()), R=NRedit||R0, X=NRX||Object.assign({},nrLive()), E=nrEval(X,R), col=nrCol(E.p), ed=!!NRedit, f1=v=>v==null?'':v;
+  const SL=[['st','Soil temperature, 3-day average','°',3,16,0.5],['sm','Soil moisture (Isla Bank)','%',88,100,0.1],['r24','Rain, next 24 h','mm',0,60,0.5],['r48','Rain, next 48 h (total)','mm',0,65,0.5],['r72','Rain, next 72 h (total)','mm',0,70,0.5],['w24','Wettest 24 h','mm',0,60,0.5],['air','Air temperature, forecast high','°',8,32,0.5],['fu','Follow-up rain, days 4–10','mm',0,60,0.5]];
+  const inp=(v,path)=>`<input type="number" step="any" value="${v}" data-nrp="${path}" ${ed?'':'disabled'}>`;
+  const bandI=(v,lo)=>{ let i=0; lo.forEach((x,k)=>{ if(v>=x) i=k; }); return i; }, mIdx=v=>{ for(let k=0;k<NR_M.lo.length;k++) if(v>=NR_M.lo[k]) return k; return 6; };
+  const mids=[99.6,98.9,98,97,95.7,94,91], rmid=[0.5,1.5,2.5,4,7.5,17,32,50], t72=Math.max(X.r72||0,0.01), cm=mIdx(X.sm==null?97:X.sm), cr=bandI(X.r72||0,NR_RAIN.lo);
+  const scen=`<table class="nrt"><tr><th>Soil ↓ / Rain 72 h →</th>${NR_RAIN.lab.map(c=>`<th>${c}</th>`).join('')}</tr>${NR_M.lab.map((m,r)=>`<tr><th>${m}</th>${rmid.map((rv,ci)=>{ const sc=rv/t72, e=nrEval(Object.assign({},X,{sm:mids[r],r72:rv,r48:(X.r48||0)*sc,r24:(X.r24||0)*sc,w24:Math.max((X.w24||0)*sc,ci===7?rv*0.9:0)}),R); return `<td class="c ${r===cm&&ci===cr?'cur':''}" style="background:${nrCol(e.p)}" title="${ESC(e.label+' – '+e.note)}">${e.kind==='wait'?'Wait':e.kind==='stop'?'✕':e.score}</td>`; }).join('')}</tr>`).join('')}</table>`;
+  openSheet(`<h2>Nitrogen application rules</h2><div class="sub">${ENV.nrules?`Rules last changed ${ESC(ENV.nrules.at||'')} by ${ESC(ENV.nrules.by||'')}`:'Starting rules (not changed yet)'} · each factor scores 0–4, out of 12</div>
+   <div class="ntile" style="border-color:${col}"><div class="nst" style="background:${col}">${ESC(E.label)}${E.kind==='score'||E.kind==='forced'?' · '+E.score+'/12':''}</div><div class="nrbar"><i style="left:${E.p*100}%"></i></div><div style="font-size:13px">${ESC(E.note)}</div><ul>${E.why.map(w=>`<li class="g">• ${ESC(w)}</li>`).join('')}</ul></div>
+   <div class="ckh">Try other conditions <small>${NRX?'(changed – <a href="#" id="nrLiveBtn">back to today’s live conditions</a>)':'(today’s live conditions – move a slider to try others; nothing is saved)'}</small></div>
+   ${SL.map(([k,l,u,mn,mx,st])=>`<div class="nrs"><label for="nr_${k}">${l}</label><output>${f1(X[k])} ${u}</output><input id="nr_${k}" type="range" min="${mn}" max="${mx}" step="${st}" value="${X[k]==null?mn:X[k]}" data-nrx="${k}"></div>`).join('')}
+   <div class="ckh">Scenario grid <small>(result for each soil moisture and 72 h rain total at the conditions above)</small></div><div class="nrsc">${scen}</div>
+   <div class="ckh">The rules ${ed?'<small style="color:#c62828">– editing</small>':''}</div>
+   <p class="note keep" style="margin:0 0 4px">1 · Watering in (0–4): rain × soil moisture. Wetter soil needs less rain; 0 = too dry for the rain coming, or runoff/leaching on very wet soil.</p>
+   <div class="nrsc"><table class="nrt"><tr><th>Soil ↓ / Rain →</th>${NR_RAIN.lab.map(c=>`<th>${c} mm</th>`).join('')}</tr>${NR_M.lab.map((m,r)=>`<tr><th>${m}</th>${R.w[r].map((v,c)=>`<td>${inp(v,'w.'+r+'.'+c)}</td>`).join('')}</tr>`).join('')}</table></div>
+   <p class="note keep" style="margin:6px 0 4px">Points off for when the rain falls (best window counts)</p>
+   <div class="nrsc"><table class="nrt" style="max-width:360px"><tr><th>Within 24 h</th><th>Within 48 h</th><th>Within 72 h</th></tr><tr>${(R.tp||[0,1,2]).map((v,i)=>`<td>−${inp(v,'tp.'+i)}</td>`).join('')}</tr></table></div>
+   <p class="note keep" style="margin:8px 0 4px">2 · Soil temperature, 3-day average (0–4) · hard stop below ${inp(R.soilStop,'soilStop')}°</p>
+   <div class="nrsc"><table class="nrt"><tr>${NR_SOIL.lab.map(c=>`<th>${c}</th>`).join('')}</tr><tr>${R.s.map((v,i)=>`<td>${inp(v,'s.'+i)}</td>`).join('')}</tr></table></div>
+   <p class="note keep" style="margin:8px 0 4px">3 · Air temperature, forecast high (0–4)</p>
+   <div class="nrsc"><table class="nrt"><tr>${NR_AIR.lab.map(c=>`<th>${c}</th>`).join('')}</tr><tr>${R.a.map((v,i)=>`<td>${inp(v,'a.'+i)}</td>`).join('')}</tr></table></div>
+   <p class="note keep" style="margin:6px 0 4px">Rain in the next 48 h takes this share of the air temperature penalty away</p>
+   <div class="nrsc"><table class="nrt"><tr>${NR_DISC.lab.map(c=>`<th>${c}</th>`).join('')}</tr><tr>${R.d.map((v,i)=>`<td>${inp(v,'d.'+i)}%</td>`).join('')}</tr></table></div>
+   <p class="note keep" style="margin:8px 0 4px">4 · Heavy rain over ${inp(R.heavy,'heavy')} mm in 24 h: wait if ${inp(R.follow,'follow')} mm+ follow-up rain is forecast for days 4–10; otherwise apply if the soil is under ${inp(R.dry,'dry')}% (only rain coming), else don't apply. Too dry for the rain coming: wait if follow-up rain is forecast, otherwise don't apply.</p>
+   <p class="note keep" style="margin:8px 0 4px">5 · Good to apply from ${inp(R.gThr,'gThr')}/12 · Marginal from ${inp(R.oThr,'oThr')}/12 · below that, don't apply. The colour bar runs smoothly from red to green.</p>
+   ${ed?`<div class="btns" style="margin-top:8px"><button class="btn" id="nrSave" type="button">Save rules</button><button class="btn alt" id="nrDef" type="button">Starting rules</button><button class="btn alt" id="nrCancel" type="button">Cancel</button></div>`
+     :`<div class="ckh">Change the rules <small>(David only)</small></div><div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center"><input id="nrPin" type="password" inputmode="numeric" autocomplete="off" placeholder="Manager PIN" style="width:140px;padding:8px"><button class="btn alt" id="nrEdit" type="button">Edit rules</button></div>`}
+   <p class="note keep" style="margin-top:8px">Every change is saved in the “Rules log” tab of the GV1 farm sheet with the previous rules, and the hourly history uses the new rules from the next hour.</p>`);
+  sheet.classList.add('wide');
+  const keep=fn=>{ const a=sheet.scrollTop, b=body.scrollTop; fn(); sheet.scrollTop=a; body.scrollTop=b; };
+  document.querySelectorAll('[data-nrx]').forEach(i=>{ const o=i.previousElementSibling, u=(SL.find(x=>x[0]===i.dataset.nrx)||[])[2]||''; i.oninput=()=>{ o.textContent=i.value+' '+u; }; i.onchange=()=>keep(()=>{ NRX=Object.assign({},X,{[i.dataset.nrx]:+i.value}); nrSheet(); }); });
+  const lb=document.getElementById('nrLiveBtn'); if(lb) lb.onclick=e=>{ e.preventDefault(); NRX=null; nrSheet(); };
+  document.querySelectorAll('[data-nrp]').forEach(i=>i.onchange=()=>{ const v=parseFloat(i.value); if(isNaN(v)) return; const p=i.dataset.nrp.split('.'); if(p.length===3) NRedit.w[+p[1]][+p[2]]=v; else if(p.length===2) NRedit[p[0]][+p[1]]=v; else NRedit[p[0]]=v; keep(()=>nrSheet()); });
+  const eb=document.getElementById('nrEdit'); if(eb) eb.onclick=()=>{ const pin=document.getElementById('nrPin').value.trim(); if(!pin) return toast('Enter the manager PIN'); window._nrPin=pin; NRedit=JSON.parse(JSON.stringify(R0)); nrSheet(); };
+  const cb=document.getElementById('nrCancel'); if(cb) cb.onclick=()=>{ NRedit=null; window._nrPin=null; nrSheet(); };
+  const db=document.getElementById('nrDef'); if(db) db.onclick=()=>{ NRedit=nrRules(null); nrSheet(); };
+  const sb=document.getElementById('nrSave'); if(sb) sb.onclick=()=>{ sb.disabled=true; sb.textContent='Saving…';
+    fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'nrules',pin:window._nrPin,rules:NRedit,name:'David Lindsay'})}).then(r=>r.json())
+     .then(x=>{ if(!x.ok){ sb.disabled=false; sb.textContent='Save rules'; return toast(x.error||'Not saved'); } ENV.nrules=x.nrules; NRedit=null; window._nrPin=null; toast('Nitrogen rules saved'); nrSheet(); try{ officeRender(); }catch(e){} })
+     .catch(()=>{ sb.disabled=false; sb.textContent='Save rules'; toast('No connection – not saved'); }); };
+}
 function condSheet(days){ days=days||7;
   openSheet(`<h2>Nitrogen conditions & growth outlook – history</h2><div class="sub">Logged every hour (Conditions log tab of the farm sheet). Grey = before logging started.</div>
    <div class="sgr">${[3,7,14,30,90].map(d=>`<button class="btn ${d===days?'':'alt'}" data-cd="${d}">${d} days</button>`).join('')}</div><div id="cdBox">Loading…</div>`);
@@ -2288,7 +2336,72 @@ function effIssueWire(panel){
       window._etDirty=false; const box=document.createElement('div'); box.className='eqres ok'; box.innerHTML='<b>✓ Report saved</b><div>Management has been emailed. Thank you for reporting it.</div>'; f.replaceWith(box); })
      .catch(()=>{ toast('No connection – try again'); b.disabled=false; b.textContent='Try again'; }); }; }
 // Nitrogen application conditions (Dave's rules): 3-day average soil temperature, rain in the next 72 h, wettest 24 h, beacon
+// ---- Nitrogen application rules (Dave, Dec 2026): each factor scores 0–4, total out of 12, plus heavy-rain / follow-up overrides.
+// The same engine runs on the dashboard (tile, detail panel) and in the backend hourly log. Rules are saved by Dave (manager PIN) as NRULES.
+var NR_DEF = {w:[[3,4,4,4,3,1,0,0],[3,4,4,4,4,2,1,0],[2,3,4,4,4,3,1,1],[1,2,3,4,4,3,1,1],[0,1,2,3,4,4,2,2],[0,0,1,2,4,4,2,2],[0,0,0,1,3,4,2,2]],
+  s:[0,1,2,3,4], soilStop:6, a:[4,4,4,4,4,4,3,2,1,0,0,0], tp:[0,1,2], d:[0,25,50,75,100], heavy:40, follow:10, dry:95, gThr:10, oThr:7};
+var NR_M = {lab:['99.3%+','98.5–99.3%','97.5–98.5%','96.5–97.5%','95–96.5%','93–95%','Under 93%'], lo:[99.3,98.5,97.5,96.5,95,93,-1]};
+var NR_RAIN = {lab:['0–1','1–2','2–3','3–5','5–10','10–25','25–40','40+'], lo:[0,1,2,3,5,10,25,40]};
+var NR_SOIL = {lab:['6–7°','7–8°','8–9°','9–10°','10°+'], lo:[-99,7,8,9,10]};
+var NR_AIR = {lab:['≤10°','10–12°','12–14°','14–16°','16–18°','18–20°','20–22°','22–24°','24–26°','26–28°','28–30°','30°+'], hi:[10,12,14,16,18,20,22,24,26,28,30,999]};
+var NR_DISC = {lab:['0–3 mm','3–5 mm','5–10 mm','10–25 mm','25 mm+'], lo:[0,3,5,10,25]};
+function nrRules(R) { var o = JSON.parse(JSON.stringify(NR_DEF)); if (R) Object.keys(R).forEach(function (k) { if (R[k] != null) o[k] = R[k]; }); return o; }
+function nrEval(x, R) {
+  R = nrRules(R);
+  var band = function (v, lo) { var i = 0; for (var k = 0; k < lo.length; k++) if (v >= lo[k]) i = k; return i; };
+  var mi = function (v) { for (var k = 0; k < NR_M.lo.length; k++) if (v >= NR_M.lo[k]) return k; return NR_M.lo.length - 1; };
+  var ai = function (v) { for (var k = 0; k < NR_AIR.hi.length; k++) if (v <= NR_AIR.hi[k]) return k; return NR_AIR.hi.length - 1; };
+  var r1 = function (v) { return Math.round(v * 10) / 10; };
+  var why = [], miss = [];
+  if (x.sm == null) miss.push('soil moisture'); if (x.st == null) miss.push('soil temperature'); if (x.r72 == null) miss.push('rain forecast');
+  var sm = x.sm == null ? 97 : x.sm, st = x.st == null ? 10 : x.st, r24 = x.r24 || 0, r48 = Math.max(x.r48 || 0, r24), r72 = Math.max(x.r72 || 0, r48), w24 = x.w24 || 0, air = x.air == null ? 18 : x.air, fu = x.fu || 0;
+  var row = R.w[mi(sm)], tp = R.tp || [0, 1, 2];
+  var cand = [[r24, tp[0], '24 h'], [r48, tp[1], '48 h'], [r72, tp[2], '72 h']].map(function (c) { var raw = row[band(c[0], NR_RAIN.lo)]; return {r: c[0], p: c[1], l: c[2], raw: raw, v: Math.max(0, raw - c[1])}; });
+  var best = cand.reduce(function (a, c) { return c.v > a.v ? c : a; }), w = cand[2].raw === 0 ? 0 : best.v;
+  var s = st < R.soilStop ? 0 : R.s[band(st, NR_SOIL.lo)], a0 = R.a[ai(air)], disc = R.d[band(r48, NR_DISC.lo)] / 100, a = r1(a0 + (4 - a0) * disc);
+  var score = r1(w + s + a), label, kind, note;
+  why.push('Watering in ' + w + '/4 – best is ' + best.r + ' mm within ' + best.l + ' on ' + sm + '% soil' + (best.p ? ' (−' + best.p + ' for ' + best.l + ' away)' : ''));
+  why.push(st < R.soilStop ? 'Soil ' + st + '° – below the ' + R.soilStop + '° hard stop' : 'Soil temperature ' + s + '/4 – ' + st + '° 3-day average');
+  why.push('Air temperature ' + a + '/4 – high of ' + air + '°' + (disc && a0 < 4 ? ' (penalty cut ' + Math.round(disc * 100) + '% by ' + r48 + ' mm in the next 48 h)' : ''));
+  var hasFu = fu >= R.follow;
+  if (st < R.soilStop) { kind = 'stop'; label = "Don't apply"; note = 'Soil too cold (' + st + '°)'; }
+  else if (w24 > R.heavy) {
+    if (hasFu) { kind = 'wait'; label = 'Wait'; note = w24 + ' mm in 24 h, then ' + fu + ' mm follow-up in days 4–10 – apply after the heavy rain so the follow-up washes it in'; }
+    else if (sm < R.dry) { kind = 'forced'; label = 'Marginal – apply'; note = 'Dry soil and ' + w24 + ' mm is the only rain coming – get it on'; score = Math.max(Math.min(score, (R.oThr + R.gThr) / 2), R.oThr); }
+    else { kind = 'stop'; label = "Don't apply"; note = w24 + ' mm in 24 h on moist soil – likely to wash off'; }
+  }
+  else if (w === 0 && sm >= R.dry) { kind = 'stop'; label = "Don't apply"; note = r72 + ' mm on soil already at ' + sm + '% – likely to run off or leach'; }
+  else if (w === 0) { if (hasFu) { kind = 'wait'; label = 'Wait'; note = 'Too dry for ' + r72 + ' mm – wait for the ' + fu + ' mm follow-up rain'; } else { kind = 'stop'; label = "Don't apply"; note = 'Too dry for only ' + r72 + ' mm – wait for more rain'; } }
+  else { kind = 'score'; label = score >= R.gThr ? 'Good to apply' : score >= R.oThr ? 'Marginal' : "Don't apply"; note = score + ' out of 12'; }
+  var pos = function (sc) { var o = R.oThr, g = R.gThr; return sc < o ? sc / o * 0.52 : sc < g ? 0.52 + (sc - o) / (g - o) * 0.32 : Math.min(1, 0.84 + (sc - g) / Math.max(0.5, 12 - g) * 0.16); };
+  var p = kind === 'stop' ? Math.min(pos(score), 0.2) : kind === 'wait' ? 0.4 : pos(score);
+  if (miss.length) { why.push('Missing: ' + miss.join(', ') + ' – a typical value was used'); }
+  var c = kind === 'stop' ? 'Red' : kind === 'wait' ? 'Orange' : kind === 'forced' ? 'Orange' : label === 'Good to apply' ? 'Green' : label === 'Marginal' ? 'Orange' : 'Red';
+  return {w: w, s: s, a: a, score: score, label: label, kind: kind, note: note, why: why, p: Math.round(p * 1000) / 1000, c: c, best: best};
+}
+
+const nrCol=f=>{ f=Math.max(0,Math.min(1,f)); const S=[[0,[198,40,40]],[0.3,[198,40,40]],[0.52,[239,108,0]],[0.7,[249,168,37]],[0.84,[46,125,50]],[1,[27,94,32]]]; for(let i=1;i<S.length;i++){ const [p,c]=S[i],[q,d]=S[i-1]; if(f<=p){ const t=(f-q)/(p-q||1); return 'rgb('+d.map((x,k)=>Math.round(x+(c[k]-x)*t)).join(',')+')'; } } return 'rgb(27,94,32)'; };
+const nrR=()=>ENV&&ENV.nrules&&ENV.nrules.rules||null;
+function nrLive(){ const f=(ENV&&ENV.fc)||{}, ds=f.days||[], airF=ds.slice(0,3).map(d=>+d.max).filter(x=>!isNaN(x));
+  return {st:ENV.soilT3, sm:ENV.sm, r24:f.rain24!=null?f.rain24:f.today, r48:f.rain48!=null?f.rain48:(f.today!=null&&f.tomorrow!=null?f.today+f.tomorrow:null), r72:f.rain72, w24:f.max24, air:f.air72!=null?f.air72:(airF.length?Math.max(...airF):null), fu:f.fu}; }
 function nTile(){
+  const X=nrLive(), E=nrEval(X,nrR()), col=nrCol(E.p);
+  let lastN='';
+  if(MINDA){ const ns=MINDA.fert.filter(x=>x[3]>0).map(x=>x[0]).sort(); const d=ns[ns.length-1]; if(d){ const n=Math.round((Date.now()-new Date(d+'T12:00:00'))/864e5); lastN=`Last nitrogen on the farm: ${d} (${n} day${n===1?'':'s'} ago, MINDA)`; } }
+  else if(STAFF.tok) pfLoad();
+  const fx=v=>v==null?'–':v;
+  return `<div class="ofr"><div class="ofcat">Nitrogen application conditions <span class="lvchip live">● live</span></div>
+   <div class="ntile" style="border-color:${col}"><div class="nst" style="background:${col}">${ESC(E.label)}${E.kind==='score'||E.kind==='forced'?' · '+E.score+'/12':''}</div>
+   <div class="nrbar" title="Red = don't apply, green = good to apply"><i style="left:${E.p*100}%"></i></div>
+   <div style="font-size:13px;margin:2px 0 4px">${ESC(E.note)}</div>
+   <div class="nrparts"><span>Watering in <b>${E.w}</b>/4</span><span>Soil temp <b>${E.s}</b>/4</span><span>Air temp <b>${E.a}</b>/4</span></div>
+   <ul>${E.why.map(w=>`<li class="g">• ${ESC(w)}</li>`).join('')}</ul>
+   <div style="font-size:12px;color:#555">Soil ${fx(X.st)}° (3-day) · moisture ${fx(X.sm)}% · rain 24 h ${fx(X.r24)} / 48 h ${fx(X.r48)} / 72 h ${fx(X.r72)} mm · wettest 24 h ${fx(X.w24)} mm · air high ${fx(X.air)}° · days 4–10 ${fx(X.fu)} mm</div>
+   ${COND&&COND.length?condStrip(COND,7):(condLoad(7),'')}<div class="nlegend" style="margin-top:4px"><span>Last 7 days, hourly</span><button class="nhbtn" data-cond="1">History ›</button></div>
+   <button class="btn alt" type="button" data-nrd="1" style="margin-top:6px;width:100%">ℹ️ More detail – how this is worked out</button>
+   ${lastN?`<small style="display:block;color:#666;margin-top:4px">${lastN}</small>`:''}</div></div>`;
+}
+function nTileOld(){
   const f=ENV.fc||{}, t3=ENV.soilT3, r72=f.rain72, m24=f.max24, mo=new Date().getMonth()+1, early=mo>=6&&mo<=9, why=[]; let c='green';
   const lvl=x=>{ if(x==='red') c='red'; else if(x==='orange'&&c!=='red') c='orange'; };
   if(t3==null){ lvl('orange'); why.push(['o','Soil temperature not available yet']); }
@@ -3379,6 +3492,7 @@ function officeRender(){
   const goSheet=fn=>()=>{ if(innerWidth<=820) document.body.classList.add('mapmode'); fn(); };
   const st=document.getElementById('soilTile'); if(st) st.onclick=goSheet(()=>soilGraph('season'));
   panel.querySelectorAll('[data-cond],.nstrip').forEach(b=>b.onclick=e=>{ e.stopPropagation(); goSheet(()=>condSheet(7))(); });
+  panel.querySelectorAll('[data-nrd]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); NRX=null; NRedit=null; goSheet(()=>nrSheet())(); });
   const bt=document.getElementById('bcnTile'); if(bt) bt.onclick=goSheet(()=>smSheet(30));
   const pbs=document.getElementById('pbStor'); if(pbs) pbs.onclick=e=>{ e.stopPropagation(); goSheet(()=>pondSheet(90))(); };
   const er=document.getElementById('effRun'); if(er) er.onclick=goSheet(()=>effRunSheet(30));
@@ -3979,5 +4093,5 @@ const hp = new URLSearchParams(location.hash.slice(1)); if(hp.get('p')) selectPa
   b.style.cssText='position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:1200;background:#6a1b9a;color:#fff;padding:8px 14px;border-radius:8px;font:600 13px/1.35 Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.3);max-width:90vw;text-align:center';
   b.textContent=(q.get('t')||'Highlighted paddocks')+': '+fs.map(f=>f.properties.num).join(', ')+' – '+Math.round(ha*100)/100+' ha'; document.body.appendChild(b); })();
 </script>
-</body><!-- build 2026-12-01 live Fonterra milk on GitHub Pages too, via Apps Script -->
+</body><!-- build 2026-12-16a nitrogen rules: scores, gradient bar, detail panel (David edits with manager PIN) --><!-- build 2026-12-01 live Fonterra milk on GitHub Pages too, via Apps Script -->
 </html>
