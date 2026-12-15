@@ -2134,14 +2134,14 @@ function nrSheet(){ const R0=nrRules(nrR()), R=NRedit||R0, X=NRX||Object.assign(
    ${SL.map(([k,l,u,mn,mx,st])=>`<div class="nrs"><label for="nr_${k}">${l}</label><output>${f1(X[k])} ${u}</output><input id="nr_${k}" type="range" min="${mn}" max="${mx}" step="${st}" value="${X[k]==null?mn:X[k]}" data-nrx="${k}"></div>`).join('')}
    <div class="ckh">Scenario grid <small>(result for each soil moisture and 72 h rain total at the conditions above)</small></div><div class="nrsc">${scen}</div>
    <div class="ckh">The rules ${ed?'<small style="color:#c62828">– editing</small>':''}</div>
-   <p class="note keep" style="margin:0 0 4px">1 · Watering in (0–4): rain × soil moisture. Wetter soil needs less rain; 0 = too dry for the rain coming, or runoff/leaching on very wet soil.</p>
+   <p class="note keep" style="margin:0 0 4px">1 · Rain &amp; soil moisture (0–4): rain × soil moisture. Wetter soil needs less rain; 0 = too dry for the rain coming, or runoff/leaching on very wet soil.</p>
    <div class="nrsc"><table class="nrt"><tr><th>Soil ↓ / Rain →</th>${NR_RAIN.lab.map(c=>`<th>${c} mm</th>`).join('')}</tr>${NR_M.lab.map((m,r)=>`<tr><th>${m}</th>${R.w[r].map((v,c)=>`<td>${inp(v,'w.'+r+'.'+c)}</td>`).join('')}</tr>`).join('')}</table></div>
    <p class="note keep" style="margin:6px 0 4px">Points off for when the rain falls (best window counts)</p>
    <div class="nrsc"><table class="nrt" style="max-width:360px"><tr><th>Within 24 h</th><th>Within 48 h</th><th>Within 72 h</th></tr><tr>${(R.tp||[0,1,2]).map((v,i)=>`<td>−${inp(v,'tp.'+i)}</td>`).join('')}</tr></table></div>
    <p class="note keep" style="margin:8px 0 4px">2 · Soil temperature, 3-day average (0–4) · hard stop below ${inp(R.soilStop,'soilStop')}°</p>
    <div class="nrsc"><table class="nrt"><tr>${NR_SOIL.lab.map(c=>`<th>${c}</th>`).join('')}</tr><tr>${R.s.map((v,i)=>`<td>${inp(v,'s.'+i)}</td>`).join('')}</tr></table></div>
-   <p class="note keep" style="margin:8px 0 4px">3 · Air temperature, forecast high (0–4)</p>
-   <div class="nrsc"><table class="nrt"><tr>${NR_AIR.lab.map(c=>`<th>${c}</th>`).join('')}</tr><tr>${R.a.map((v,i)=>`<td>${inp(v,'a.'+i)}</td>`).join('')}</tr></table></div>
+   <p class="note keep" style="margin:8px 0 4px">3 · Air temperature (forecast high, next 72 h) × soil moisture (0–4). Hot days on moist soil lose less nitrogen to the air than hot days on dry soil.</p>
+   <div class="nrsc"><table class="nrt"><tr><th>Soil ↓ / Air →</th>${NR_AIR.lab.map(c=>`<th>${c}</th>`).join('')}</tr>${NR_M.lab.map((m,r)=>`<tr><th>${m}</th>${R.a[r].map((v,c)=>`<td>${inp(v,'a.'+r+'.'+c)}</td>`).join('')}</tr>`).join('')}</table></div>
    <p class="note keep" style="margin:6px 0 4px">Rain in the next 48 h takes this share of the air temperature penalty away</p>
    <div class="nrsc"><table class="nrt"><tr>${NR_DISC.lab.map(c=>`<th>${c}</th>`).join('')}</tr><tr>${R.d.map((v,i)=>`<td>${inp(v,'d.'+i)}%</td>`).join('')}</tr></table></div>
    <p class="note keep" style="margin:8px 0 4px">4 · Heavy rain over ${inp(R.heavy,'heavy')} mm in 24 h: wait if ${inp(R.follow,'follow')} mm+ follow-up rain is forecast for days 4–10; otherwise apply if the soil is under ${inp(R.dry,'dry')}% (only rain coming), else don't apply. Too dry for the rain coming: wait if follow-up rain is forecast, otherwise don't apply.</p>
@@ -2153,7 +2153,7 @@ function nrSheet(){ const R0=nrRules(nrR()), R=NRedit||R0, X=NRX||Object.assign(
   const keep=fn=>{ const a=sheet.scrollTop, b=body.scrollTop; fn(); sheet.scrollTop=a; body.scrollTop=b; };
   document.querySelectorAll('[data-nrx]').forEach(i=>{ const o=i.previousElementSibling, u=(SL.find(x=>x[0]===i.dataset.nrx)||[])[2]||''; i.oninput=()=>{ o.textContent=i.value+' '+u; }; i.onchange=()=>keep(()=>{ NRX=Object.assign({},X,{[i.dataset.nrx]:+i.value}); nrSheet(); }); });
   const lb=document.getElementById('nrLiveBtn'); if(lb) lb.onclick=e=>{ e.preventDefault(); NRX=null; nrSheet(); };
-  document.querySelectorAll('[data-nrp]').forEach(i=>i.onchange=()=>{ const v=parseFloat(i.value); if(isNaN(v)) return; const p=i.dataset.nrp.split('.'); if(p.length===3) NRedit.w[+p[1]][+p[2]]=v; else if(p.length===2) NRedit[p[0]][+p[1]]=v; else NRedit[p[0]]=v; keep(()=>nrSheet()); });
+  document.querySelectorAll('[data-nrp]').forEach(i=>i.onchange=()=>{ const v=parseFloat(i.value); if(isNaN(v)) return; const p=i.dataset.nrp.split('.'); if(p.length===3) NRedit[p[0]][+p[1]][+p[2]]=v; else if(p.length===2) NRedit[p[0]][+p[1]]=v; else NRedit[p[0]]=v; keep(()=>nrSheet()); });
   const eb=document.getElementById('nrEdit'); if(eb) eb.onclick=()=>{ const pin=document.getElementById('nrPin').value.trim(); if(!pin) return toast('Enter the manager PIN'); window._nrPin=pin; NRedit=JSON.parse(JSON.stringify(R0)); nrSheet(); };
   const cb=document.getElementById('nrCancel'); if(cb) cb.onclick=()=>{ NRedit=null; window._nrPin=null; nrSheet(); };
   const db=document.getElementById('nrDef'); if(db) db.onclick=()=>{ NRedit=nrRules(null); nrSheet(); };
@@ -2339,13 +2339,16 @@ function effIssueWire(panel){
 // ---- Nitrogen application rules (Dave, Dec 2026): each factor scores 0–4, total out of 12, plus heavy-rain / follow-up overrides.
 // The same engine runs on the dashboard (tile, detail panel) and in the backend hourly log. Rules are saved by Dave (manager PIN) as NRULES.
 var NR_DEF = {w:[[3,4,4,4,3,1,0,0],[3,4,4,4,4,2,1,0],[2,3,4,4,4,3,1,1],[1,2,3,4,4,3,1,1],[0,1,2,3,4,4,2,2],[0,0,1,2,4,4,2,2],[0,0,0,1,3,4,2,2]],
-  s:[0,1,2,3,4], soilStop:6, a:[4,4,4,4,4,4,3,2,1,0,0,0], tp:[0,1,2], d:[0,25,50,75,100], heavy:40, follow:10, dry:95, gThr:10, oThr:7};
+  s:[0,1,2,3,4], soilStop:6, tp:[0,1,2],
+  a:[[4,4,4,4,4,4,4,4,3,3,2,2],[4,4,4,4,4,4,4,4,3,3,2,2],[4,4,4,4,4,4,4,3,3,2,2,1],[4,4,4,4,4,4,3,3,2,2,1,1],[4,4,4,4,4,4,3,2,2,1,1,0],[4,4,4,4,4,4,3,2,1,1,0,0],[4,4,4,4,4,3,2,1,1,0,0,0]], d:[0,25,50,75,100], heavy:40, follow:10, dry:95, gThr:10, oThr:7};
 var NR_M = {lab:['99.3%+','98.5–99.3%','97.5–98.5%','96.5–97.5%','95–96.5%','93–95%','Under 93%'], lo:[99.3,98.5,97.5,96.5,95,93,-1]};
 var NR_RAIN = {lab:['0–1','1–2','2–3','3–5','5–10','10–25','25–40','40+'], lo:[0,1,2,3,5,10,25,40]};
 var NR_SOIL = {lab:['6–7°','7–8°','8–9°','9–10°','10°+'], lo:[-99,7,8,9,10]};
 var NR_AIR = {lab:['≤10°','10–12°','12–14°','14–16°','16–18°','18–20°','20–22°','22–24°','24–26°','26–28°','28–30°','30°+'], hi:[10,12,14,16,18,20,22,24,26,28,30,999]};
 var NR_DISC = {lab:['0–3 mm','3–5 mm','5–10 mm','10–25 mm','25 mm+'], lo:[0,3,5,10,25]};
-function nrRules(R) { var o = JSON.parse(JSON.stringify(NR_DEF)); if (R) Object.keys(R).forEach(function (k) { if (R[k] != null) o[k] = R[k]; }); return o; }
+function nrRules(R) { var o = JSON.parse(JSON.stringify(NR_DEF)); if (R) Object.keys(R).forEach(function (k) { if (R[k] != null) o[k] = JSON.parse(JSON.stringify(R[k])); });
+  if (Array.isArray(o.a) && !Array.isArray(o.a[0])) o.a = NR_DEF.a.map(function () { return o.a.slice(); });   // older one-row air table → same row for every soil moisture
+  return o; }
 function nrEval(x, R) {
   R = nrRules(R);
   var band = function (v, lo) { var i = 0; for (var k = 0; k < lo.length; k++) if (v >= lo[k]) i = k; return i; };
@@ -2358,11 +2361,11 @@ function nrEval(x, R) {
   var row = R.w[mi(sm)], tp = R.tp || [0, 1, 2];
   var cand = [[r24, tp[0], '24 h'], [r48, tp[1], '48 h'], [r72, tp[2], '72 h']].map(function (c) { var raw = row[band(c[0], NR_RAIN.lo)]; return {r: c[0], p: c[1], l: c[2], raw: raw, v: Math.max(0, raw - c[1])}; });
   var best = cand.reduce(function (a, c) { return c.v > a.v ? c : a; }), w = cand[2].raw === 0 ? 0 : best.v;
-  var s = st < R.soilStop ? 0 : R.s[band(st, NR_SOIL.lo)], a0 = R.a[ai(air)], disc = R.d[band(r48, NR_DISC.lo)] / 100, a = r1(a0 + (4 - a0) * disc);
+  var s = st < R.soilStop ? 0 : R.s[band(st, NR_SOIL.lo)], a0 = R.a[mi(sm)][ai(air)], disc = R.d[band(r48, NR_DISC.lo)] / 100, a = r1(a0 + (4 - a0) * disc);
   var score = r1(w + s + a), label, kind, note;
-  why.push('Watering in ' + w + '/4 – best is ' + best.r + ' mm within ' + best.l + ' on ' + sm + '% soil' + (best.p ? ' (−' + best.p + ' for ' + best.l + ' away)' : ''));
+  why.push('Rain & soil moisture ' + w + '/4 – best is ' + best.r + ' mm within ' + best.l + ' on ' + sm + '% soil' + (best.p ? ' (−' + best.p + ' for ' + best.l + ' away)' : ''));
   why.push(st < R.soilStop ? 'Soil ' + st + '° – below the ' + R.soilStop + '° hard stop' : 'Soil temperature ' + s + '/4 – ' + st + '° 3-day average');
-  why.push('Air temperature ' + a + '/4 – high of ' + air + '°' + (disc && a0 < 4 ? ' (penalty cut ' + Math.round(disc * 100) + '% by ' + r48 + ' mm in the next 48 h)' : ''));
+  why.push('Air temperature ' + a + '/4 – high of ' + air + '° on ' + sm + '% soil' + (disc && a0 < 4 ? ' (penalty cut ' + Math.round(disc * 100) + '% by ' + r48 + ' mm in the next 48 h)' : ''));
   var hasFu = fu >= R.follow;
   if (st < R.soilStop) { kind = 'stop'; label = "Don't apply"; note = 'Soil too cold (' + st + '°)'; }
   else if (w24 > R.heavy) {
@@ -2394,7 +2397,7 @@ function nTile(){
    <div class="ntile" style="border-color:${col}"><div class="nst" style="background:${col}">${ESC(E.label)}${E.kind==='score'||E.kind==='forced'?' · '+E.score+'/12':''}</div>
    <div class="nrbar" title="Red = don't apply, green = good to apply"><i style="left:${E.p*100}%"></i></div>
    <div style="font-size:13px;margin:2px 0 4px">${ESC(E.note)}</div>
-   <div class="nrparts"><span>Watering in <b>${E.w}</b>/4</span><span>Soil temp <b>${E.s}</b>/4</span><span>Air temp <b>${E.a}</b>/4</span></div>
+   <div class="nrparts"><span>Rain &amp; soil moisture <b>${E.w}</b>/4 <small>(${fx(X.sm)}%, ${E.best.r} mm in ${E.best.l})</small></span><span>Soil temp <b>${E.s}</b>/4</span><span>Air temp <b>${E.a}</b>/4</span></div>
    <ul>${E.why.map(w=>`<li class="g">• ${ESC(w)}</li>`).join('')}</ul>
    <div style="font-size:12px;color:#555">Soil ${fx(X.st)}° (3-day) · moisture ${fx(X.sm)}% · rain 24 h ${fx(X.r24)} / 48 h ${fx(X.r48)} / 72 h ${fx(X.r72)} mm · wettest 24 h ${fx(X.w24)} mm · air high ${fx(X.air)}° · days 4–10 ${fx(X.fu)} mm</div>
    ${COND&&COND.length?condStrip(COND,7):(condLoad(7),'')}<div class="nlegend" style="margin-top:4px"><span>Last 7 days, hourly</span><button class="nhbtn" data-cond="1">History ›</button></div>
@@ -4093,5 +4096,5 @@ const hp = new URLSearchParams(location.hash.slice(1)); if(hp.get('p')) selectPa
   b.style.cssText='position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:1200;background:#6a1b9a;color:#fff;padding:8px 14px;border-radius:8px;font:600 13px/1.35 Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.3);max-width:90vw;text-align:center';
   b.textContent=(q.get('t')||'Highlighted paddocks')+': '+fs.map(f=>f.properties.num).join(', ')+' – '+Math.round(ha*100)/100+' ha'; document.body.appendChild(b); })();
 </script>
-</body><!-- build 2026-12-16a nitrogen rules: scores, gradient bar, detail panel (David edits with manager PIN) --><!-- build 2026-12-01 live Fonterra milk on GitHub Pages too, via Apps Script -->
+</body><!-- build 2026-12-16b nitrogen rules: air temperature × soil moisture grid, "Rain & soil moisture" label --><!-- build 2026-12-01 live Fonterra milk on GitHub Pages too, via Apps Script -->
 </html>
