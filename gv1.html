@@ -2117,9 +2117,15 @@ function condLoad(days,cb){ if(!STAFF.tok) return; if(!cb&&(COND||condLoading)) 
     if(!cb||(days||7)<=7){ COND=r.rows||[]; } if(cb) cb(r.rows||[]); else if(OFTAB==='info'||OFTAB==='pf') officeRender(); }).catch(()=>{ condLoading=false; }); }
 const NCOL={Green:'#2e7d32',Orange:'#ef6c00',Red:'#c62828'}, NLAB={Green:'Good to apply',Orange:'Marginal',Red:"Don't apply"};
 const condMs=h=>new Date(h.replace(' ','T')+':00').getTime();
-function condStrip(rows,days){ const t1=Date.now(), t0=t1-days*864e5, by={}; rows.forEach(r=>{ by[Math.floor(condMs(r[0])/36e5)]=r[9]!=null?'p'+r[9]:r[5]; });
-  const cells=[]; let cur=null; for(let h=Math.floor(t0/36e5); h<=Math.floor(t1/36e5); h++){ if(by[h]) cur=by[h]; else if(cur==null){ const pr=rows.filter(r=>condMs(r[0])<=h*36e5).pop(); cur=pr?pr[5]:null; } cells.push(by[h]||cur); }
-  return `<div class="nstrip" title="Nitrogen conditions, last ${days} days (hourly)">${cells.map(c=>`<i style="background:${!c?'#e0e0e0':c[0]==='p'?nrCol(+c.slice(1)):NCOL[c]}"></i>`).join('')}</div><div class="nlegend"><span>${new Date(t0).toLocaleDateString('en-NZ',{weekday:'short',day:'numeric'})}</span><span>now</span></div>`; }
+function condStrip(rows,days){ const t1=Date.now(), t0=t1-days*864e5, by={}, OLD={Green:0.9,Orange:0.6,Red:0.12};
+  // each hour's position on the red→green scale (new rules log it; older hours map their colour), carried forward through gaps,
+  // then averaged over a few hours either side so the strip eases from green through yellow/orange to red instead of jumping (Dave, 16 Dec 2026)
+  rows.forEach(r=>{ const v=r[9]!=null?+r[9]:OLD[r[5]]; if(v!=null&&!isNaN(v)) by[Math.floor(condMs(r[0])/36e5)]=v; });
+  const h0=Math.floor(t0/36e5), h1=Math.floor(t1/36e5), raw=[]; let cur=null;
+  { const pr=rows.filter(r=>condMs(r[0])<h0*36e5).pop(); if(pr) cur=pr[9]!=null?+pr[9]:OLD[pr[5]]; }
+  for(let h=h0; h<=h1; h++){ if(by[h]!=null) cur=by[h]; raw.push(cur); }
+  const k=Math.max(3,Math.round(days/7*4)), sm=raw.map((v,i)=>{ if(v==null) return null; let s=0,n=0; for(let d=-k; d<=k; d++){ const x=raw[i+d]; if(x!=null){ const wt=k+1-Math.abs(d); s+=x*wt; n+=wt; } } return n?s/n:v; });
+  return `<div class="nstrip" title="Nitrogen conditions, last ${days} days (hourly, eased over ±${k} h)">${sm.map(v=>`<i style="background:${v==null?'#e0e0e0':nrCol(v)}"></i>`).join('')}</div><div class="nlegend"><span>${new Date(t0).toLocaleDateString('en-NZ',{weekday:'short',day:'numeric'})}</span><span>now</span></div>`; }
 // ---- Nitrogen rules detail (opens beside the dashboard). Everyone can look and try other conditions; only David (manager PIN) can change the rules.
 let NRX=null, NRedit=null;
 function nrSheet(){ const R0=nrRules(nrR()), R=NRedit||R0, X=NRX||Object.assign({},nrLive()), E=nrEval(X,R), col=nrCol(E.p), ed=!!NRedit, f1=v=>v==null?'':v;
@@ -4096,5 +4102,5 @@ const hp = new URLSearchParams(location.hash.slice(1)); if(hp.get('p')) selectPa
   b.style.cssText='position:fixed;top:10px;left:50%;transform:translateX(-50%);z-index:1200;background:#6a1b9a;color:#fff;padding:8px 14px;border-radius:8px;font:600 13px/1.35 Arial,sans-serif;box-shadow:0 2px 8px rgba(0,0,0,.3);max-width:90vw;text-align:center';
   b.textContent=(q.get('t')||'Highlighted paddocks')+': '+fs.map(f=>f.properties.num).join(', ')+' – '+Math.round(ha*100)/100+' ha'; document.body.appendChild(b); })();
 </script>
-</body><!-- build 2026-12-16b nitrogen rules: air temperature × soil moisture grid, "Rain & soil moisture" label --><!-- build 2026-12-01 live Fonterra milk on GitHub Pages too, via Apps Script -->
+</body><!-- build 2026-12-16c nitrogen history strip eased red-orange-yellow-green --><!-- build 2026-12-01 live Fonterra milk on GitHub Pages too, via Apps Script -->
 </html>
