@@ -10,8 +10,13 @@
  *  5. Run setupWeeklyTrigger once (Run menu) for the Monday 7 am "Weekly MES Report" email.
  *
  * Sheet tabs it uses: Selections (one row per paddock selection), Settings (emails and rules), Grazing (optional
- * last-grazed / next-planned dates per paddock – GV4 pilot from the grazing board).
+ * last-grazed / next-planned dates per paddock – GV4 pilot from the grazing board), Paddock areas and Loads progress
+ * (formulas – Selections columns L, M and P are ARRAYFORMULAs, so this script only writes A–K and O).
+ *
+ * Updating: paste the new version over the old one, then Deploy › Manage deployments › (pencil) › Version: New version
+ * › Deploy. The web-app URL stays the same.
  */
+const DASH_ENV = 'https://script.google.com/macros/s/AKfycbyjpYbL9yBzKs-4a-VxgNqF_mKoF3cAbBNNUdag0_WjvvtFYA6d5LVkIm2jP1CWGTYI/exec?farm=GV1&env=1';
 const TZ = 'Pacific/Auckland';
 const BLOCK = {'GV1': 'gv1', 'GV2': 'gv2', 'GV3': 'gv3', 'Hamilton Block': 'ham', 'Preston Block': 'pre', 'GV4': 'gv4'};
 const LABEL = {'GV1': 'GV1', 'GV2': 'GV2', 'GV3': 'GV3', 'Hamilton Block': 'Hamiltons', 'Preston Block': 'Prestons', 'GV4': 'GV4'};
@@ -23,6 +28,7 @@ function season_(d) { const y = +d.slice(0, 4), m = +d.slice(5, 7); return m >= 
 function days_(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a + 'T12:00:00')) / 864e5); }
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
+function md_(v, d) { if (v instanceof Date) return Utilities.formatDate(v, TZ, 'MM-dd'); const s = String(v || '').replace(/^'/, '').trim(); return /^\d{2}-\d{2}$/.test(s) ? s : d; }
 function settings_() {
   const m = {};
   sh_('Settings').getDataRange().getValues().slice(1).forEach(r => { if (r[0]) m[String(r[0]).trim()] = r[1]; });
@@ -30,16 +36,24 @@ function settings_() {
     to: String(m['Email to'] || ''), cc: String(m['Email cc'] || ''), weekly: String(m['Weekly report to'] || m['Email to'] || ''),
     max: +m['Max applications per paddock per season'] || 2, gap: +m['Minimum days between applications'] || 28,
     window: +m['Grazing window (days after grazing)'] || 5, depth: +m['Application depth (mm)'] || 3.5,
+    loadL: +m['Load size (litres)'] || 30000, target: +m['Target loads this season'] || 600,
+    appFrom: md_(m['Application window from (MM-DD)'], '10-01'), appTo: md_(m['Application window to (MM-DD)'], '03-31'),
+    maxDepth: +m['Consent max depth per application (mm)'] || 5,
     dashboard: String(m['Dashboard'] || '')
   };
 }
 
 // Selections: Season | Date selected | Farm | Block | Paddock | Application no. | Submitted by | Comments | Source | Record ID | Entered at
+//             | Hectares (formula) | Est. loads (formula) | Actual loads (WasteCo, typed in) | Pre-checks ticked | Loads counted (formula)
 function rows_() {
-  return sh_('Selections').getDataRange().getValues().slice(1).filter(r => r[1] && r[3]).map(r => ({
-    date: ymd_(r[1]), block: BLOCK[r[3]] || String(r[3]), blockName: r[3], pad: +r[4], by: r[6], comment: r[7]
-  }));
+  return sh_('Selections').getDataRange().getValues().slice(1).filter(r => r[1] && r[3]).map(r => {
+    const o = {date: ymd_(r[1]), block: BLOCK[r[3]] || String(r[3]), blockName: r[3], pad: +r[4], by: r[6], comment: r[7],
+      season: String(r[0] || ''), ha: r[11] === '' ? null : +r[11], counted: r[15] === '' ? null : +r[15]};
+    if (r[13] !== '' && r[13] != null) o.loads = +r[13];
+    return o;
+  });
 }
+function inWin_(d, st) { const md = d.slice(5); return st.appFrom <= st.appTo ? (md >= st.appFrom && md <= st.appTo) : (md >= st.appFrom || md <= st.appTo); }
 
 // Grazing: Farm/Block | Paddock | Last grazed | Next planned | As at | Source
 function grazing_() {
@@ -53,8 +67,10 @@ function grazing_() {
 function doGet(e) {
   try {
     const st = settings_();
-    return out_({ok: true, rows: rows_(), grazing: grazing_(),
-      settings: {max: st.max, gap: st.gap, window: st.window, depth: st.depth}});
+    if (e && e.parameter && e.parameter.action === 'status') return out_(status_(st));
+    return out_({ok: true, rows: rows_().map(r => { const o = {date: r.date, block: r.block, pad: r.pad, by: r.by, comment: r.comment}; if (r.loads != null) o.loads = r.loads; return o; }),
+      grazing: grazing_(),
+      settings: {max: st.max, gap: st.gap, window: st.window, depth: st.depth, loadL: st.loadL, target: st.target, appFrom: st.appFrom, appTo: st.appTo, maxDepth: st.maxDepth}});
   } catch (err) { return out_({ok: false, error: String(err)}); }
 }
 
@@ -68,24 +84,28 @@ function doPost(e) {
     if (!BLOCK[blockName]) return out_({ok: false, error: 'Unknown farm/block'});
     if (!pad || !/^\d{4}-\d{2}-\d{2}$/.test(date) || !by) return out_({ok: false, error: 'Paddock, date and name are needed'});
     const st = settings_(), season = season_(date);
+    if (!inWin_(date, st)) return out_({ok: false, error: 'MES can only be applied ' + st.appFrom + ' to ' + st.appTo + ' (consent condition 12)'});
+    const checks = String(b.checks || '').slice(0, 500);
     const same = rows_().filter(r => r.blockName === blockName && r.pad === pad && season_(r.date) === season);
     if (same.length >= st.max) return out_({ok: false, error: 'Paddock ' + pad + ' already has ' + st.max + ' MES applications this season'});
     const last = same.map(r => r.date).sort().pop();
     if (last && days_(last, date) < st.gap) return out_({ok: false, error: 'Paddock ' + pad + ' had MES on ' + last + ' – under ' + st.gap + ' days ago'});
     const id = 'MES' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss') + Math.floor(Math.random() * 90 + 10);
     const no = same.length + 1;
-    sh_('Selections').appendRow([season, date, FARM[blockName], blockName, pad, no, by, comment, String(b.source || 'Dashboard'), id,
-      Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm')]);
-    sendSelection_(st, blockName, pad, date, by, comment, no, +b.ha || 0);
+    const S = sh_('Selections'), row = S.getLastRow() + 1;
+    S.getRange(row, 1, 1, 11).setValues([[season, "'" + date, FARM[blockName], blockName, pad, no, by, comment, String(b.source || 'Dashboard'), id,
+      "'" + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm')]]);
+    if (checks) S.getRange(row, 15).setValue(checks);
+    sendSelection_(st, blockName, pad, date, by, comment, no, +b.ha || 0, checks);
     return out_({ok: true, id: id, no: no});
   } catch (err) {
     return out_({ok: false, error: String(err)});
   } finally { lock.releaseLock(); }
 }
 
-function sendSelection_(st, blockName, pad, date, by, comment, no, ha) {
+function sendSelection_(st, blockName, pad, date, by, comment, no, ha, checks) {
   if (!st.to) return;
-  const m3 = ha ? Math.round(ha * st.depth * 10) : 0;
+  const m3 = ha ? Math.round(ha * st.depth * 10) : 0, lm3 = st.loadL / 1000;
   const nice = Utilities.formatDate(new Date(date + 'T12:00:00'), TZ, 'EEE d MMM yyyy');
   const html = '<p>Hi,</p><p>You have a new MES paddock selection.</p>' +
     '<table cellpadding="6" style="border-collapse:collapse;font-family:Arial,sans-serif;font-size:14px">' +
@@ -93,11 +113,36 @@ function sendSelection_(st, blockName, pad, date, by, comment, no, ha) {
     '<tr><td><b>Paddock</b></td><td>' + pad + (ha ? ' · ' + ha + ' ha' : '') + '</td></tr>' +
     '<tr><td><b>Date</b></td><td>' + nice + '</td></tr>' +
     '<tr><td><b>Application this season</b></td><td>' + no + ' of ' + st.max + '</td></tr>' +
-    (m3 ? '<tr><td><b>At ' + st.depth + ' mm</b></td><td>about ' + m3 + ' m³ (' + Math.round(m3 / 23) + ' × 23 m³ loads)</td></tr>' : '') +
+    (m3 ? '<tr><td><b>At ' + st.depth + ' mm</b></td><td>about ' + m3 + ' m³ (' + Math.round(m3 / lm3 * 10) / 10 + ' loads of ' + lm3 + ' m³)</td></tr>' : '') +
+    (checks ? '<tr><td><b>Checked by the farm</b></td><td>' + checks.replace(/</g, '&lt;').split('; ').join('<br>') + '</td></tr>' : '') +
     '<tr><td><b>Comments</b></td><td>' + (comment ? comment.replace(/</g, '&lt;') : '–') + '</td></tr>' +
     '<tr><td><b>Selected by</b></td><td>' + by.replace(/</g, '&lt;') + '</td></tr></table>' +
     '<p>Regards,<br>Gladvale Farms Limited</p>';
   MailApp.sendEmail({to: st.to, cc: st.cc, subject: 'MES Paddock Number - (' + LABEL[blockName] + ') - ' + pad, htmlBody: html, name: 'Gladvale Farms'});
+}
+
+// ?action=status – for the MES Application Info web page: today's conditions and the season's loads progress (no names or comments)
+function status_(st) {
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), S = season_(today), lm3 = st.loadL / 1000;
+  const rows = rows_().filter(r => season_(r.date) === S), M = {};
+  let pads = 0, ha = 0, loads = 0;
+  rows.forEach(r => { const k = r.date.slice(0, 7), h = r.ha || 0, l = r.counted != null ? r.counted : h * st.depth * 10 / lm3;
+    M[k] = M[k] || {pads: 0, ha: 0, loads: 0}; M[k].pads++; M[k].ha += h; M[k].loads += l; pads++; ha += h; loads += l; });
+  const y0 = +S.slice(0, 4), end = (st.appTo < st.appFrom ? y0 + 1 : y0) + '-' + st.appTo, start = y0 + '-' + st.appFrom;
+  const from = today < start ? start : today, daysLeft = Math.max(0, days_(from, end) + 1), weeks = daysLeft / 7, left = Math.max(0, st.target - loads);
+  let env = null;
+  try {
+    const c = CacheService.getScriptCache(), hit = c.get('env');
+    if (hit) env = JSON.parse(hit);
+    else { const d = JSON.parse(UrlFetchApp.fetch(DASH_ENV, {muteHttpExceptions: true}).getContentText()), f = d.fc || {};
+      env = {sm: d.sm, smAt: d.smAt || '', soilT3: d.soilT3, rain24: f.rain24 != null ? f.rain24 : f.today, stale: !!d.esStale};
+      c.put('env', JSON.stringify(env), 900); }
+  } catch (err) { env = null; }
+  return {ok: true, asAt: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), season: S, end: end,
+    settings: {depth: st.depth, loadL: st.loadL, target: st.target, appFrom: st.appFrom, appTo: st.appTo, max: st.max, gap: st.gap, window: st.window},
+    months: Object.keys(M).sort().map(k => ({month: k, pads: M[k].pads, ha: Math.round(M[k].ha * 10) / 10, loads: Math.round(M[k].loads * 10) / 10})),
+    total: {pads: pads, ha: Math.round(ha * 10) / 10, loads: Math.round(loads * 10) / 10}, left: Math.round(left * 10) / 10,
+    weeksLeft: Math.round(weeks * 10) / 10, perWeek: weeks > 0 ? Math.round(left / weeks * 10) / 10 : null, env: env};
 }
 
 // Monday 7 am: last week's selected paddocks (same idea as Clappia's "Weekly MES Report")
