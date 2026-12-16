@@ -18,7 +18,7 @@
  */
 const ES_SITES = 'https://envdata.es.govt.nz/services/sites.ashx?f=soil-moisture.xml', HB_SITE = 'Heddon Bush';   // consent soil moisture site (condition 7)
 const HB_MAX = 69;   // no MES when water-filled pores are above 69% at Heddon Bush (above "safe / low-rate / pulse irrigation")
-const DASH_ENV = 'https://script.google.com/macros/s/AKfycbyjpYbL9yBzKs-4a-VxgNqF_mKoF3cAbBNNUdag0_WjvvtFYA6d5LVkIm2jP1CWGTYI/exec?farm=GV1&env=1';
+const DASH_FC = 'https://script.google.com/macros/s/AKfycbyjpYbL9yBzKs-4a-VxgNqF_mKoF3cAbBNNUdag0_WjvvtFYA6d5LVkIm2jP1CWGTYI/exec?series=forecast&days=2';   // GV1 dashboard backend: hourly Yr (met.no) forecast for the farm
 const TZ = 'Pacific/Auckland';
 const BLOCK = {'GV1': 'gv1', 'GV2': 'gv2', 'GV3': 'gv3', 'Hamilton Block': 'ham', 'Preston Block': 'pre', 'GV4': 'gv4'};
 const LABEL = {'GV1': 'GV1', 'GV2': 'GV2', 'GV3': 'GV3', 'Hamilton Block': 'Hamiltons', 'Preston Block': 'Prestons', 'GV4': 'GV4'};
@@ -155,8 +155,9 @@ function env_() {
       env.hb = {name: s.name, sm: f('Soil Moisture'), st: f('Soil Temperature'), at: s.dataTo}; }
     else env.err.push('Heddon Bush not in ES list');
   } catch (err) { env.err.push('ES: ' + String(err).slice(0, 200)); }
-  try { const d = JSON.parse(UrlFetchApp.fetch(DASH_ENV, {muteHttpExceptions: true}).getContentText()), f = d.fc || {};
-    env.rain24 = f.rain24 != null ? f.rain24 : (f.today != null ? f.today : null); } catch (err) { env.err.push('Rain: ' + String(err).slice(0, 200)); }
+  try { const d = JSON.parse(UrlFetchApp.fetch(DASH_FC, {muteHttpExceptions: true}).getContentText()), now = Date.now();
+    if (d && d.pts) env.rain24 = Math.round(d.pts.filter(p => p[0] >= now && p[0] < now + 864e5).reduce((a, p) => a + (+p[2] || 0), 0) * 10) / 10;
+    else env.err.push('Rain: no forecast'); } catch (err) { env.err.push('Rain: ' + String(err).slice(0, 200)); }
   if (env.hb || env.rain24 != null) c.put('env2', JSON.stringify(env), 900);
   return env;
 }
