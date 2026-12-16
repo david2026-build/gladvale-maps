@@ -3716,17 +3716,17 @@ function mesGraze(block,n){ const st=mesSet(), t=mesToday();
   if(block==='gv4'){ const G=(MES.data&&MES.data.grazing)||MES_GZ_SEED, p=G.pads&&G.pads[n]; if(!p) return null; const ago=p[0]?mesDays(p[0],t):null;
     return {src:G.src+' (as at '+mesDm(G.asAt)+')',last:p[0],ago,now:ago!=null&&ago>=0&&ago<=st.win,by:p[0]?mesAddD(p[0],st.win):'',next:p[1]&&p[1]>=t?p[1]:''}; }
   return null; }
-const MES_COL={go:'#43a047',soon:'#fdd835',idle:'#dfe3e6',stop:'#e53935'};   // traffic lights: green go, yellow get ready, grey waiting for grazing, red stop
+const MES_COL={go:'#43a047',soon:'#fdd835',stop:'#e53935'};   // traffic lights: green go, yellow get ready (grazing planned), red stop
 const mesInk=c=>c==='stop'||c==='go'?'#fff':'#1f2328';
 function mesState(block,n){ const p=mesPad(block,n), g=mesGraze(block,n); let c;
   if(p.s==='two'||p.s==='wait') c='stop';
   else if(!g||g.wait) c='go';              // no grazing records for this farm yet – default to go
-  else if(g.now) c='go'; else if(g.next) c='soon'; else c='idle';
+  else if(g.now) c='go'; else if(g.next) c='soon'; else c='stop';   // not grazed in the last few days and nothing planned – not ready
   return {p,g,c}; }
 // GV1: colour paddocks 100–119 on the live map while the MES tab is open (padStyle asks mesStyle first)
 function mesStyle(f){ if(OFTAB!=='mes'||MES.block!=='gv1'||!f||!f.properties) return null; const n=+f.properties.num;
   if(!MES_PADS.gv1.includes(n)) return {color:'#ffffff',weight:1,fillColor:'#000',fillOpacity:0.05};
-  const c=mesState('gv1',n).c, sel=MES.sel===n; return {color:sel?'#1a5fb4':'#ffffff',weight:sel?4:2,fillColor:MES_COL[c],fillOpacity:c==='idle'?0.55:0.8}; }
+  const c=mesState('gv1',n).c, sel=MES.sel===n; return {color:sel?'#1a5fb4':'#ffffff',weight:sel?4:2,fillColor:MES_COL[c],fillOpacity:0.8}; }
 let mesPainted=false, mesFit=false;
 function mesMapSync(){ const on=OFTAB==='mes'&&MES.block==='gv1'; if(!on){ mesFit=false; if(!mesPainted) return; } paddocks.eachLayer(l=>{ if(l!==selected) paddocks.resetStyle(l); }); mesPainted=on;
   if(on&&!mesFit){ mesFit=true; try{ const b=L.latLngBounds([]); paddocks.eachLayer(l=>{ if(MES_PADS.gv1.includes(+l.feature.properties.num)) b.extend(l.getBounds()); }); if(b.isValid()){ const mr=map.getContainer().getBoundingClientRect(), pr=(document.getElementById('ofp')||document.body).getBoundingClientRect(), cover=innerWidth>820?Math.max(0,Math.min(pr.right,mr.right)-mr.left):0; map.invalidateSize(); map.fitBounds(b,{paddingTopLeft:[cover+30,70],paddingBottomRight:[80,30],maxZoom:17}); } }catch(e){} } }
@@ -3783,7 +3783,7 @@ function officeMES(){
   if(MES.sel!=null&&!pads.includes(MES.sel)) MES.sel=null;
   const kAvail=S.filter(x=>x.c!=='stop').length, kNow=S.filter(x=>x.c==='go').length, ha=S.reduce((a,x)=>a+(x.ha||0),0);
   const nha=Math.round(MES_NM3*st.depth*10);
-  const key=`<div class="meskey"><span><i style="background:${MES_COL.go}"></i>Go – grazed in the last ${st.win} days (or no grazing records yet)</span><span><i style="background:${MES_COL.soon}"></i>Get ready – grazing planned</span><span><i style="background:${MES_COL.idle}"></i>Waiting for the next grazing</span><span><i style="background:${MES_COL.stop}"></i>Stop – ${st.max} of ${st.max} used, or under ${st.gap} days since the last</span><span><b>½</b> = 1 of ${st.max} used this season</span></div>`;
+  const key=`<div class="meskey"><span><i style="background:${MES_COL.go}"></i>Go – grazed in the last ${st.win} days (or no grazing records yet)</span><span><i style="background:${MES_COL.soon}"></i>Get ready – grazing planned</span><span><i style="background:${MES_COL.stop}"></i>Stop – not grazed in the last ${st.win} days, ${st.max} of ${st.max} used, or under ${st.gap} days since the last</span><span><b>½</b> = 1 of ${st.max} used this season</span></div>`;
   const tag=x=>x.p.cnt===1?'½':'';
   let mapH='';
   if(B==='gv1') mapH=`<div class="mesnote">Paddocks 100–119 are coloured on the farm map${innerWidth<=820?' (tap <b>Map</b>)':' →'}. Tap one on the map or below.${MINDA?'':' Sign in to bring in grazing dates from the MINDA pasture walks.'}</div>`;
