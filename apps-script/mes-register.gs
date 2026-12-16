@@ -16,6 +16,8 @@
  * Updating: paste the new version over the old one, then Deploy › Manage deployments › (pencil) › Version: New version
  * › Deploy. The web-app URL stays the same.
  */
+const ES_SITES = 'https://envdata.es.govt.nz/services/sites.ashx?f=soil-moisture.xml', HB_SITE = 'Heddon Bush';   // consent soil moisture site (condition 7)
+const HB_MAX = 69;   // no MES when water-filled pores are above 69% at Heddon Bush (above "safe / low-rate / pulse irrigation")
 const DASH_ENV = 'https://script.google.com/macros/s/AKfycbyjpYbL9yBzKs-4a-VxgNqF_mKoF3cAbBNNUdag0_WjvvtFYA6d5LVkIm2jP1CWGTYI/exec?farm=GV1&env=1';
 const TZ = 'Pacific/Auckland';
 const BLOCK = {'GV1': 'gv1', 'GV2': 'gv2', 'GV3': 'gv3', 'Hamilton Block': 'ham', 'Preston Block': 'pre', 'GV4': 'gv4'};
@@ -68,6 +70,7 @@ function doGet(e) {
   try {
     const st = settings_();
     if (e && e.parameter && e.parameter.action === 'status') return out_(status_(st));
+    if (e && e.parameter && e.parameter.action === 'env') return out_({ok: true, env: env_()});
     return out_({ok: true, rows: rows_().map(r => { const o = {date: r.date, block: r.block, pad: r.pad, by: r.by, comment: r.comment}; if (r.loads != null) o.loads = r.loads; return o; }),
       grazing: grazing_(),
       settings: {max: st.max, gap: st.gap, window: st.window, depth: st.depth, loadL: st.loadL, target: st.target, appFrom: st.appFrom, appTo: st.appTo, maxDepth: st.maxDepth}});
@@ -130,19 +133,29 @@ function status_(st) {
     M[k] = M[k] || {pads: 0, ha: 0, loads: 0}; M[k].pads++; M[k].ha += h; M[k].loads += l; pads++; ha += h; loads += l; });
   const y0 = +S.slice(0, 4), end = (st.appTo < st.appFrom ? y0 + 1 : y0) + '-' + st.appTo, start = y0 + '-' + st.appFrom;
   const from = today < start ? start : today, daysLeft = Math.max(0, days_(from, end) + 1), weeks = daysLeft / 7, left = Math.max(0, st.target - loads);
-  let env = null;
-  try {
-    const c = CacheService.getScriptCache(), hit = c.get('env');
-    if (hit) env = JSON.parse(hit);
-    else { const d = JSON.parse(UrlFetchApp.fetch(DASH_ENV, {muteHttpExceptions: true}).getContentText()), f = d.fc || {};
-      env = {sm: d.sm, smAt: d.smAt || '', soilT3: d.soilT3, rain24: f.rain24 != null ? f.rain24 : f.today, stale: !!d.esStale};
-      c.put('env', JSON.stringify(env), 900); }
-  } catch (err) { env = null; }
+  const env = env_();
   return {ok: true, asAt: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), season: S, end: end,
     settings: {depth: st.depth, loadL: st.loadL, target: st.target, appFrom: st.appFrom, appTo: st.appTo, max: st.max, gap: st.gap, window: st.window},
     months: Object.keys(M).sort().map(k => ({month: k, pads: M[k].pads, ha: Math.round(M[k].ha * 10) / 10, loads: Math.round(M[k].loads * 10) / 10})),
     total: {pads: pads, ha: Math.round(ha * 10) / 10, loads: Math.round(loads * 10) / 10}, left: Math.round(left * 10) / 10,
     weeksLeft: Math.round(weeks * 10) / 10, perWeek: weeks > 0 ? Math.round(left / weeks * 10) / 10 : null, env: env};
+}
+
+// Heddon Bush soil moisture + soil temperature (Environment Southland, live) and the 24 h rain forecast (from the GV1 dashboard backend)
+function env_() {
+  const c = CacheService.getScriptCache(), hit = c.get('env2');
+  if (hit) return JSON.parse(hit);
+  const env = {hb: null, rain24: null, hbMax: HB_MAX};
+  try {
+    const j = JSON.parse(UrlFetchApp.fetch(ES_SITES, {muteHttpExceptions: true}).getContentText());
+    const s = (j.sites || []).filter(x => String(x.name).indexOf(HB_SITE) >= 0)[0];
+    if (s) { const f = n => { const x = (s.fields || []).filter(y => y.text === n)[0]; const v = x ? Number(x.value) : NaN; return isNaN(v) ? null : v; };
+      env.hb = {name: s.name, sm: f('Soil Moisture'), st: f('Soil Temperature'), at: s.dataTo}; }
+  } catch (err) {}
+  try { const d = JSON.parse(UrlFetchApp.fetch(DASH_ENV, {muteHttpExceptions: true}).getContentText()), f = d.fc || {};
+    env.rain24 = f.rain24 != null ? f.rain24 : (f.today != null ? f.today : null); } catch (err) {}
+  if (env.hb || env.rain24 != null) c.put('env2', JSON.stringify(env), 900);
+  return env;
 }
 
 // Monday 7 am: last week's selected paddocks (same idea as Clappia's "Weekly MES Report")

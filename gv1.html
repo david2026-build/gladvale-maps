@@ -3693,7 +3693,8 @@ const mesDays=(a,b)=>Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00')
 const mesDm=d=>d?new Date(d+'T12:00:00').toLocaleDateString('en-NZ',{weekday:'short',day:'numeric',month:'short'}):'';
 const mesAddD=(d,n)=>pfYmd(new Date(new Date(d+'T12:00:00').getTime()+n*864e5));
 function mesSet(){ const s=(MES.data&&MES.data.settings)||{}; return {max:+s.max||2, gap:+s.gap||28, win:+s.window||5, depth:+s.depth||3.5, loadL:+s.loadL||30000, target:+s.target||600, from:s.appFrom||'10-01', to:s.appTo||'03-31', maxDepth:+s.maxDepth||5}; }
-function mesLoad(){ if(MES.loading) return;
+function mesEnvLoad(){ if(!MES_URL||MES.envLd) return; MES.envLd=true; fetch(MES_URL+'?action=env').then(r=>r.json()).then(d=>{ MES.env=d&&d.env||null; if(OFTAB==='mes') officeRender(); }).catch(()=>{ MES.envLd=false; }); }
+function mesLoad(){ if(MES.loading) return; mesEnvLoad();
   if(!MES_URL){ MES.data={rows:MES_D.seed.map(r=>({date:r[0],block:r[1],pad:r[2],by:r[3],comment:r[4]})), grazing:MES_GZ_SEED, settings:{}, offline:true}; return; }
   MES.loading=true; MES.err='';
   fetch(MES_URL+'?action=list',{cache:'no-store'}).then(r=>r.json()).then(r=>{ MES.loading=false; if(r.ok){ MES.data=r; if(!r.grazing||!Object.keys(r.grazing.pads||{}).length) MES.data.grazing=MES_GZ_SEED; } else MES.err=r.error||'Could not load the MES register'; if(OFTAB==='mes') officeRender(); })
@@ -3738,18 +3739,17 @@ function mesCond(){ const st=mesSet(), t=mesToday(), now=new Date(), dow=now.get
   const hol=MES_HOL.includes(t);
   add(dow===0||dow===6||hol?'r':'g','Working day',dow===0||dow===6?'Weekend – no MES':hol?'Public holiday – no MES':'Weekday, not a public holiday');
   add(h>=8&&h<17?'g':'a','Hours',h>=8&&h<17?'Within 8 am – 5 pm':'MES only between 8 am and 5 pm');
-  const f=(ENV&&ENV.fc)||{}, r24=f.rain24!=null?f.rain24:f.today;
+  const E=MES.env||{}, hb=E.hb||null, lim=E.hbMax||69, f=(ENV&&ENV.fc)||{}, r24=E.rain24!=null?E.rain24:(f.rain24!=null?f.rain24:f.today);
   add(r24==null?'a':r24>=20?'r':r24>=15?'a':'g','Rain forecast, next 24 h',r24==null?'No forecast yet':`${r24} mm${r24>=20?' – 20 mm or more, no MES':r24>=15?' – close to the 20 mm limit':' – under 20 mm'}`);
-  const t3=ENV&&ENV.soilT3;
-  add(t3==null?'a':t3<=7?'r':'g','Soil temperature',t3==null?'No reading yet':`${t3}° (3-day average)${t3<=7?' – 7° or colder, no MES':' – above 7°'}`);
-  const sm=ENV&&ENV.sm;
-  add(sm==null?'a':sm>=99?'r':sm>=97?'a':'g','Soil moisture (Isla Bank guide)',sm==null?'No reading yet':`${sm}%${sm>=99?' – at field capacity, no MES':sm>=97?' – wet, check Heddon Bush':' – drier than field capacity'}`);
+  const sm=hb&&hb.sm, tc=hb&&hb.st;
+  add(sm==null?'a':sm>lim?'r':sm>lim-3?'a':'g','Soil moisture – Heddon Bush',sm==null?(MES.envLd?'Waiting for Environment Southland':'No reading yet'):`${sm}% water-filled pores${sm>lim?` – above ${lim}%, too wet, no MES`:sm>lim-3?` – close to the ${lim}% limit`:` – under ${lim}%, OK`}${hb.at?' · '+hb.at:''}`);
+  add(tc==null?'a':tc<=7?'r':'g','Soil temperature – Heddon Bush',tc==null?'No reading yet':`${tc}°${tc<=7?' – 7° or colder, no MES':' – above 7°'}`);
   const worst=L.some(x=>x.c==='r')?'r':L.some(x=>x.c==='a')?'a':'g';
   return {L,worst}; }
 function mesCondCard(){ const C=mesCond(), col={g:'#2e7d32',a:'#ef6c00',r:'#c62828'}, head={g:'Good to go today',a:'Check before booking',r:'Not today'}[C.worst];
   return `<details class="mescond" ${C.worst!=='g'?'open':''}><summary><i style="background:${col[C.worst]}"></i><b style="color:${col[C.worst]}">${head}</b><small>MES conditions now · tap for detail</small></summary>
     <ul>${C.L.map(x=>`<li><i style="background:${col[x.c]}"></i><b>${x.lab}</b> ${ESC(x.txt)}</li>`).join('')}</ul>
-    <small>Soil moisture and weather from Environment Southland (Isla Bank) and the forecast on the Effluent tab. The consent site is ES <b>Heddon Bush</b> – Cleanways' dispatcher checks it before sending a truck (safe / low-rate / pulse irrigation = OK) and records soil moisture, soil temperature, rain and wind in TotalVision. Driver confirms no stock, no cracks over 10 mm, 20 m from boundaries and water, max 5 mm per pass.</small></details>`; }
+    <small>Soil moisture and temperature are live from Environment Southland's <b>Heddon Bush</b> site – the consent site (condition 7): no MES above 69% water-filled pores. Rain is the 24-hour forecast from the Effluent tab. Cleanways' dispatcher also checks these and wind before sending a truck and records them in TotalVision. Driver confirms no stock, no cracks over 10 mm, 20 m from boundaries and water, max 5 mm per pass.</small></details>`; }
 // ---- MES: season progress – loads carted against the target
 function mesProg(){ const st=mesSet(), t=mesToday(), S=mesSeason(t), rows=((MES.data&&MES.data.rows)||[]).filter(r=>mesSeason(r.date)===S), m3L=st.loadL/1000;
   const M={}; let pads=0, ha=0, loads=0, est=0;
