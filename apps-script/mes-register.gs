@@ -145,15 +145,18 @@ function status_(st) {
 function env_() {
   const c = CacheService.getScriptCache(), hit = c.get('env2');
   if (hit) return JSON.parse(hit);
-  const env = {hb: null, rain24: null, hbMax: HB_MAX};
+  const env = {hb: null, rain24: null, hbMax: HB_MAX, err: []};
   try {
-    const j = JSON.parse(UrlFetchApp.fetch(ES_SITES, {muteHttpExceptions: true}).getContentText());
+    const r = UrlFetchApp.fetch(ES_SITES, {muteHttpExceptions: true, headers: {'User-Agent': 'Mozilla/5.0 (GladvaleFarms MES)', 'Accept': 'application/json,*/*'}});
+    if (r.getResponseCode() !== 200) env.err.push('ES HTTP ' + r.getResponseCode());
+    const j = JSON.parse(r.getContentText());
     const s = (j.sites || []).filter(x => String(x.name).indexOf(HB_SITE) >= 0)[0];
     if (s) { const f = n => { const x = (s.fields || []).filter(y => y.text === n)[0]; const v = x ? Number(x.value) : NaN; return isNaN(v) ? null : v; };
       env.hb = {name: s.name, sm: f('Soil Moisture'), st: f('Soil Temperature'), at: s.dataTo}; }
-  } catch (err) {}
+    else env.err.push('Heddon Bush not in ES list');
+  } catch (err) { env.err.push('ES: ' + String(err).slice(0, 200)); }
   try { const d = JSON.parse(UrlFetchApp.fetch(DASH_ENV, {muteHttpExceptions: true}).getContentText()), f = d.fc || {};
-    env.rain24 = f.rain24 != null ? f.rain24 : (f.today != null ? f.today : null); } catch (err) {}
+    env.rain24 = f.rain24 != null ? f.rain24 : (f.today != null ? f.today : null); } catch (err) { env.err.push('Rain: ' + String(err).slice(0, 200)); }
   if (env.hb || env.rain24 != null) c.put('env2', JSON.stringify(env), 900);
   return env;
 }
@@ -175,3 +178,6 @@ function setupWeeklyTrigger() {
   ScriptApp.getProjectTriggers().filter(t => t.getHandlerFunction() === 'weeklyReport').forEach(t => ScriptApp.deleteTrigger(t));
   ScriptApp.newTrigger('weeklyReport').timeBased().onWeekDay(ScriptApp.WeekDay.MONDAY).atHour(7).inTimezone(TZ).create();
 }
+
+// Run this once from the editor (Run menu) to grant the "connect to an external service" permission for the Heddon Bush readings.
+function checkHeddonBush() { CacheService.getScriptCache().remove("env2"); Logger.log(JSON.stringify(env_())); }
