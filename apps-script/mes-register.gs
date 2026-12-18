@@ -141,7 +141,7 @@ function cond_(st, P) {
   return {w: w, lights: L, asAt: Utilities.formatDate(now, TZ, 'EEE d MMM, h:mm a'), hbAt: hb.at || ''};
 }
 
-// One booking = several paddocks in the order Cleanways should do them; one email with a map and the season's loads
+// One booking = several paddocks in the order WasteCo should do them; one email with a map and the season's loads
 function booking_(b) {
   const items = (b.items || []).slice(0, 30), date = String(b.date || '').slice(0, 10), by = String(b.by || '').trim().slice(0, 80);
   const comment = String(b.comment || '').trim().slice(0, 1000), checks = String(b.checks || '').slice(0, 500);
@@ -181,7 +181,7 @@ function booking_(b) {
 // Email text for a booking (kept free of Google services so it can be previewed anywhere)
 function bookingEmail_(o) {
   const st = o.st, P = o.prog, T = o.list.reduce((a, r) => ({ha: a.ha + r.ha, m3: a.m3 + r.m3, loads: a.loads + r.loads}), {ha: 0, m3: 0, loads: 0});
-  const esc = t => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;'), r1 = v => Math.round(v * 10) / 10, ML = l => r1(l * st.loadL / 1e6);
+  const esc = t => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;'), r1 = v => Math.round(v * 10) / 10, ML = l => (Math.round(l * st.loadL / 1e4) / 100).toFixed(2);
   const td = 'style="padding:6px 10px;border-bottom:1px solid #e5e7eb"', th = 'style="padding:6px 10px;text-align:left;background:#f3f4f6;font-size:12px;color:#4b5563"';
   const blocks = [...new Set(o.list.map(r => r.block))];
   const C = o.cond, COL = {g: '#43a047', a: '#f9a825', r: '#e53935'}, BG = {g: '#e8f5e9', a: '#fff8e1', r: '#ffebee'};
@@ -197,15 +197,15 @@ function bookingEmail_(o) {
     '<p style="font-size:13px;color:#4b5563;margin:0 0 8px">' + esc(P.season) + ' season · target ' + st.target + ' loads (' + ML(st.target) + ' million litres) by ' + esc(P.endNice || P.end) + ' · ' + st.loadL.toLocaleString('en-NZ') + ' L per load at ' + st.depth + ' mm. <b>Includes this booking</b>; estimate from paddock areas selected.</p>' +
     '<div style="height:12px;background:#e5e7eb;border-radius:6px;overflow:hidden"><div style="height:12px;width:' + pct.toFixed(1) + '%;background:#2e7d32"></div></div>' +
     '<table style="width:100%;border-collapse:separate;border-spacing:8px 0;margin:10px -8px 0"><tr>' +
-    '<td style="width:50%;vertical-align:top;background:#f6f4f1;border-radius:8px;padding:8px"><div style="font-size:11px;font-weight:700;color:#9E0F2A;text-transform:uppercase;margin:0 0 6px">So far this season</div><table style="width:100%;border-collapse:separate;border-spacing:4px"><tr>' + kpi('Carted so far', Math.round(PT.loads) + ' loads', ML(PT.loads) + ' ML · ' + PT.pads + ' paddocks · ' + PT.ha + ' ha') + kpi('Averaged so far', avg != null ? Math.round(avg) + ' loads' : '–', avg != null ? 'a week since 1 Oct (' + r1(wk) + ' wks)' : 'Season not started') + '</tr></table></td>' +
-    '<td style="width:50%;vertical-align:top;background:#f6f4f1;border-radius:8px;padding:8px"><div style="font-size:11px;font-weight:700;color:#9E0F2A;text-transform:uppercase;margin:0 0 6px">To reach ' + st.target + ' loads by ' + esc(P.endNice || P.end) + '</div><table style="width:100%;border-collapse:separate;border-spacing:4px"><tr>' + kpi('Still to go', Math.round(P.left) + ' loads', ML(P.left) + ' ML') + kpi('Needed per week', P.perWeek != null ? Math.ceil(P.perWeek) + ' loads' : '–', 'a week · ' + (P.weeksLeft != null ? P.weeksLeft + ' weeks left' : '')) + '</tr></table></td>' +
+    '<td style="width:50%;vertical-align:top;background:#f6f4f1;border-radius:8px;padding:8px"><div style="font-size:11px;font-weight:700;color:#9E0F2A;text-transform:uppercase;margin:0 0 6px">So far this season</div><table style="width:100%;border-collapse:separate;border-spacing:4px"><tr>' + kpi('Carted so far', Math.round(PT.loads) + ' loads', ML(PT.loads) + ' million litres · ' + PT.pads + ' paddocks · ' + PT.ha + ' ha') + kpi('Averaged so far', avg != null ? Math.round(avg) + ' loads' : '–', avg != null ? 'a week since 1 Oct (' + r1(wk) + ' wks)' : 'Season not started') + '</tr></table></td>' +
+    '<td style="width:50%;vertical-align:top;background:#f6f4f1;border-radius:8px;padding:8px"><div style="font-size:11px;font-weight:700;color:#9E0F2A;text-transform:uppercase;margin:0 0 6px">To reach ' + st.target + ' loads by ' + esc(P.endNice || P.end) + '</div><table style="width:100%;border-collapse:separate;border-spacing:4px"><tr>' + kpi('Still to go', Math.round(P.left) + ' loads', ML(P.left) + ' million litres') + kpi('Needed per week', P.perWeek != null ? Math.ceil(P.perWeek) + ' loads' : '–', 'a week · ' + (P.weeksLeft != null ? P.weeksLeft + ' weeks left' : '')) + '</tr></table></td>' +
     '</tr></table>' +
     '<table style="border-collapse:collapse;width:100%;margin-top:8px"><tr><th ' + th + '>Month</th><th ' + th + '>Paddocks</th><th ' + th + '>Hectares</th><th ' + th + '>Loads</th><th ' + th + '>Litres</th></tr>' +
-    (P.months || []).map(x => '<tr><td ' + td + '>' + mon(x.month) + '</td><td ' + td + '>' + x.pads + '</td><td ' + td + '>' + x.ha + '</td><td ' + td + '><b>' + Math.round(x.loads) + '</b></td><td ' + td + '>' + ML(x.loads) + ' ML</td></tr>').join('') +
-    '<tr><td ' + td + '><b>Season to date</b></td><td ' + td + '><b>' + PT.pads + '</b></td><td ' + td + '><b>' + PT.ha + '</b></td><td ' + td + '><b>' + Math.round(PT.loads) + '</b></td><td ' + td + '><b>' + ML(PT.loads) + ' ML</b></td></tr></table>';
+    (P.months || []).map(x => '<tr><td ' + td + '>' + mon(x.month) + '</td><td ' + td + '>' + x.pads + '</td><td ' + td + '>' + x.ha + '</td><td ' + td + '><b>' + Math.round(x.loads) + '</b></td><td ' + td + '>' + ML(x.loads) + ' million litres</td></tr>').join('') +
+    '<tr><td ' + td + '><b>Season to date</b></td><td ' + td + '><b>' + PT.pads + '</b></td><td ' + td + '><b>' + PT.ha + '</b></td><td ' + td + '><b>' + Math.round(PT.loads) + '</b></td><td ' + td + '><b>' + ML(PT.loads) + ' million litres</b></td></tr></table>';
   const subject = 'MES paddocks – ' + blocks.join(' & ') + ' – ' + o.list.map(r => r.pad).join(', ') + ' (from ' + o.date + ')';
   const html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2328;max-width:720px">' +
-    '<p>Hi Cleanways team,</p><p>Please apply MES to the following paddock' + (o.list.length > 1 ? 's, in this order' : '') + ', starting <b>' + esc(o.date) + '</b>:</p>' +
+    '<p>Hi WasteCo team,</p><p>Please apply MES to the following paddock' + (o.list.length > 1 ? 's, in this order' : '') + ', starting <b>' + esc(o.date) + '</b>:</p>' +
     '<table style="border-collapse:collapse;width:100%"><tr><th ' + th + '>Order</th><th ' + th + '>Farm / block</th><th ' + th + '>Paddock</th><th ' + th + '>Area</th><th ' + th + '>≈ m³ at ' + st.depth + ' mm</th><th ' + th + '>≈ loads</th><th ' + th + '>Application</th></tr>' +
     o.list.map(r => '<tr><td ' + td + '><b>' + r.i + '</b></td><td ' + td + '>' + esc(r.block) + (r.farm !== r.block ? ' <span style="color:#6b7280">(' + r.farm + ')</span>' : '') + '</td><td ' + td + '><b style="font-size:16px">' + r.pad + '</b></td><td ' + td + '>' + r.ha.toFixed(2) + ' ha</td><td ' + td + '>' + r.m3 + '</td><td ' + td + '>' + r.loads + '</td><td ' + td + '>' + (r.no === 1 ? '1st' : '2nd') + ' of ' + st.max + ' this season</td></tr>').join('') +
     '<tr><td ' + td + '></td><td ' + td + '><b>Total</b></td><td ' + td + '><b>' + o.list.length + ' paddock' + (o.list.length > 1 ? 's' : '') + '</b></td><td ' + td + '><b>' + r1(T.ha) + ' ha</b></td><td ' + td + '><b>' + Math.round(T.m3) + '</b></td><td ' + td + '><b>' + Math.round(T.loads) + '</b></td><td ' + td + '></td></tr></table>' +
