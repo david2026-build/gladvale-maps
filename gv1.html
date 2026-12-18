@@ -1043,7 +1043,12 @@ details.xnote{margin:4px 0 6px}details.xnote>summary{cursor:pointer;color:#5b6b5
 .mes .mescond>small,.mes .mesprog>small{display:block;color:#666;font-size:12px;line-height:1.4;margin-top:6px}
 .mes .mpbar b{font-size:17px}.mes .mpbar small{display:block;color:#666;font-size:12px}
 .mes .mpbar span{display:block;height:8px;border-radius:4px;background:#e8ecef;margin:6px 0 8px;overflow:hidden}.mes .mpbar span i{display:block;height:100%;background:#00796b}
-.mes .mpk{display:grid;grid-template-columns:repeat(3,1fr);gap:6px}.mes .mpk div{background:#f6f8f9;border-radius:8px;padding:6px 8px}
+.mes .mpk{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.mes .mpest{font-style:normal;font-size:12px;color:#666}
+.mpg{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:8px}
+.mpgrp{background:#f6f8f9;border-radius:8px;padding:6px}
+.mph{font-size:11px;font-weight:800;text-transform:uppercase;letter-spacing:.04em;color:#00796b;margin:0 2px 4px}
+.mpgrp .mpk div{background:#fff}.mes .mpk div{background:#f6f8f9;border-radius:8px;padding:6px 8px}
 .mes .mpk small{display:block;color:#666;font-size:11px}.mes .mpk b{font-size:19px}
 .mes .mesprog .rowrap{margin-top:8px}.mes .mest tr.tot td{font-weight:700;border-top:2px solid #cfd6dc}
 .mes .mestiles button small,.mes .mestiles button b{color:inherit!important}.mes .mestiles button small{opacity:.9}.mes .mestiles button b span{font-size:.75em}.mes .meskey b{margin-right:3px}
@@ -3769,8 +3774,10 @@ function mesProg(){ const st=mesSet(), t=mesToday(), S=mesSeason(t), rows=((MES.
 function mesProgCard(){ const P=mesProg(), st=P.st, f1=v=>Math.round(v*10)/10, ml=l=>(Math.round(l*st.loadL/1e4)/100).toFixed(2), pct=Math.min(100,Math.round(P.loads/st.target*100));
   const months=Object.keys(P.M).sort();
   const short=P.cap<P.left;
-  return `<details class="mesprog"><summary><div class="mpbar"><b>${Math.round(P.loads)} of ${st.target} loads <span style="font-weight:500;font-size:12px;color:#666">(estimate from paddock areas selected)</span></b><small>${P.S} season · ${ml(P.loads)} of ${ml(st.target)} million litres · ${P.pads} paddocks, ${f1(P.ha)} ha</small><span><i style="width:${pct}%"></i></span></div>
-     <div class="mpk"><div><small>Still to go</small><b>${Math.round(P.left)}</b><small>loads · ${ml(P.left)} million litres</small></div><div><small>Needed per week</small><b>${P.perWeek!=null?Math.ceil(P.perWeek):'–'}</b><small>loads${P.padsWeek!=null?` · ≈ ${Math.ceil(P.padsWeek)} paddocks`:''}</small></div><div><small>Time left</small><b>${f1(P.weeksLeft)}</b><small>weeks to ${mesDm(P.end)}</small></div></div></summary>
+  const sd=P.S.slice(0,4)+'-'+(st.from||'10-01'), wk=Math.max(0,(new Date(mesToday()+'T12:00:00')-new Date(sd+'T12:00:00'))/6048e5), avg=wk>=1?P.loads/wk:null;
+  return `<details class="mesprog"><summary><div class="mpbar"><b>${Math.round(P.loads)} of ${st.target} loads</b> <em class="mpest">(estimated from paddock areas selected)</em><small>${P.S} season · ${ml(P.loads)} of ${ml(st.target)} million litres · ${st.loadL.toLocaleString('en-NZ')} L per load at ${st.depth} mm</small><span><i style="width:${pct}%"></i></span></div>
+     <div class="mpg"><div class="mpgrp"><div class="mph">So far this season</div><div class="mpk"><div><small>Carted so far</small><b>${Math.round(P.loads)}</b><small>loads · ${ml(P.loads)} million litres · ${P.pads} paddocks</small></div><div><small>Averaged so far</small><b>${avg!=null?Math.round(avg):'–'}</b><small>${avg!=null?`loads a week since ${mesDm(sd)}`:'season not started'}</small></div></div></div>
+     <div class="mpgrp"><div class="mph">To reach ${st.target} loads by ${mesDm(P.end)}</div><div class="mpk"><div><small>Still to go</small><b>${Math.round(P.left)}</b><small>loads · ${ml(P.left)} million litres</small></div><div><small>Needed per week</small><b>${P.perWeek!=null?Math.ceil(P.perWeek):'–'}</b><small>loads a week${P.padsWeek!=null?` (≈ ${Math.ceil(P.padsWeek)} paddocks)`:''} · ${f1(P.weeksLeft)} weeks left</small></div></div></div></div></summary>
     <div class="rowrap"><table class="mest"><tr><th>Month</th><th>Paddocks</th><th>Hectares</th><th>Loads</th><th>Litres</th><th>Avg per week</th></tr>
       ${months.map(k=>{ const x=P.M[k], dIn=new Date(+k.slice(0,4),+k.slice(5,7),0).getDate(), d=k===mesToday().slice(0,7)?+mesToday().slice(8):dIn;
         return `<tr><td>${new Date(k+'-15T12:00:00').toLocaleDateString('en-NZ',{month:'long',year:'numeric'})}</td><td>${x.pads}</td><td>${f1(x.ha)}</td><td><b>${Math.round(x.loads)}</b>${x.act&&x.act<x.pads?' <small>part actual</small>':x.act?' <small>actual</small>':''}</td><td>${ml(x.loads)} million litres</td><td>${f1(x.loads/d*7)}</td></tr>`; }).join('')||'<tr><td colspan="6">No paddocks selected yet this season.</td></tr>'}
