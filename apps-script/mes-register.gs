@@ -38,7 +38,7 @@ function settings_() {
     to: String(m['Email to'] || ''), cc: String(m['Email cc'] || ''), weekly: String(m['Weekly report to'] || m['Email to'] || ''),
     max: +m['Max applications per paddock per season'] || 2, gap: +m['Minimum days between applications'] || 28,
     window: +m['Grazing window (days after grazing)'] || 5, depth: +m['Application depth (mm)'] || 3.5,
-    loadL: +m['Load size (litres)'] || 30000, target: +m['Target loads this season'] || 600,
+    loadL: +m['Load size (litres)'] || 23000, target: +m['Target loads this season'] || 600,
     appFrom: md_(m['Application window from (MM-DD)'], '10-01'), appTo: md_(m['Application window to (MM-DD)'], '03-31'),
     maxDepth: +m['Consent max depth per application (mm)'] || 5,
     dashboard: String(m['Dashboard'] || '')

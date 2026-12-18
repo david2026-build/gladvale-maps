@@ -3694,7 +3694,7 @@ const mesToday=()=>pfYmd(new Date());
 const mesDays=(a,b)=>Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5);
 const mesDm=d=>d?new Date(d+'T12:00:00').toLocaleDateString('en-NZ',{weekday:'short',day:'numeric',month:'short'}):'';
 const mesAddD=(d,n)=>pfYmd(new Date(new Date(d+'T12:00:00').getTime()+n*864e5));
-function mesSet(){ const s=(MES.data&&MES.data.settings)||{}; return {max:+s.max||2, gap:+s.gap||28, win:+s.window||5, depth:+s.depth||3.5, loadL:+s.loadL||30000, target:+s.target||600, from:s.appFrom||'10-01', to:s.appTo||'03-31', maxDepth:+s.maxDepth||5}; }
+function mesSet(){ const s=(MES.data&&MES.data.settings)||{}; return {max:+s.max||2, gap:+s.gap||28, win:+s.window||5, depth:+s.depth||3.5, loadL:+s.loadL||23000, target:+s.target||600, from:s.appFrom||'10-01', to:s.appTo||'03-31', maxDepth:+s.maxDepth||5}; }
 function mesEnvLoad(){ if(!MES_URL||MES.envLd) return; MES.envLd=true; fetch(MES_URL+'?action=env').then(r=>r.json()).then(d=>{ MES.env=d&&d.env||null; if(OFTAB==='mes') officeRender(); }).catch(()=>{ MES.envLd=false; }); }
 function mesLoad(){ if(MES.loading) return; mesEnvLoad();
   if(!MES_URL){ MES.data={rows:MES_D.seed.map(r=>({date:r[0],block:r[1],pad:r[2],by:r[3],comment:r[4]})), grazing:MES_GZ_SEED, settings:{}, offline:true}; return; }
