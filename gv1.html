@@ -3673,7 +3673,7 @@ function roWire(panel){
 }
 // ---- MES applications (meat-waste paddock selection; replaces the Clappia "MES Paddock Selection App")
 // Data lives in the "MES Applications Register" Google Sheet (MES Documents folder). Its Apps Script web app
-// (apps-script/mes-register.gs in this repo) lists selections, adds new ones and emails Cleanways/WasteCo, LEI and Dave.
+// (apps-script/mes-register.gs in this repo) lists selections, adds new ones and emails WasteCo/WasteCo, LEI and Dave.
 const MES_URL='https://script.google.com/macros/s/AKfycbx9o8kCjr3ok4Dnngb100NgP6lc5mNqajcLlSDHcCG1R7NWpLNXZMvYFyJ60g7AQStYkQ/exec';   // paste the register's Apps Script web-app URL (…/exec) here once it is deployed
 const MES_SHEET='https://docs.google.com/spreadsheets/d/1RqFuT2F35bX-xoLO7a4Y7yjazazrQsV9Ljr4tZA-uT8/edit';
 const MES_INFO='https://www.gladvalefarms.co.nz/mes-application-info.html';
@@ -3694,7 +3694,7 @@ const mesToday=()=>pfYmd(new Date());
 const mesDays=(a,b)=>Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5);
 const mesDm=d=>d?new Date(d+'T12:00:00').toLocaleDateString('en-NZ',{weekday:'short',day:'numeric',month:'short'}):'';
 const mesAddD=(d,n)=>pfYmd(new Date(new Date(d+'T12:00:00').getTime()+n*864e5));
-function mesSet(){ const s=(MES.data&&MES.data.settings)||{}; return {max:+s.max||2, gap:+s.gap||28, win:+s.window||5, depth:+s.depth||3.5, loadL:+s.loadL||30000, target:+s.target||600, from:s.appFrom||'10-01', to:s.appTo||'03-31', maxDepth:+s.maxDepth||5}; }
+function mesSet(){ const s=(MES.data&&MES.data.settings)||{}; return {max:+s.max||2, gap:+s.gap||28, win:+s.window||5, depth:+s.depth||3.5, loadL:+s.loadL||23000, target:+s.target||600, from:s.appFrom||'10-01', to:s.appTo||'03-31', maxDepth:+s.maxDepth||5}; }
 function mesEnvLoad(){ if(!MES_URL||MES.envLd) return; MES.envLd=true; fetch(MES_URL+'?action=env').then(r=>r.json()).then(d=>{ MES.env=d&&d.env||null; if(OFTAB==='mes') officeRender(); }).catch(()=>{ MES.envLd=false; }); }
 function mesLoad(){ if(MES.loading) return; mesEnvLoad();
   if(!MES_URL){ MES.data={rows:MES_D.seed.map(r=>({date:r[0],block:r[1],pad:r[2],by:r[3],comment:r[4]})), grazing:MES_GZ_SEED, settings:{}, offline:true}; return; }
@@ -3755,7 +3755,7 @@ function mesCond(){ const st=mesSet(), t=mesToday(), now=new Date(), dow=now.get
 function mesCondCard(){ const C=mesCond(), col={g:'#2e7d32',a:'#ef6c00',r:'#c62828'}, head={g:'Good to go today',a:'Check before booking',r:'Not today'}[C.worst];
   return `<details class="mescond" ${C.worst!=='g'?'open':''}><summary><i style="background:${col[C.worst]}"></i><b style="color:${col[C.worst]}">${head}</b><small>MES conditions now · tap for detail</small></summary>
     <ul>${C.L.map(x=>`<li><i style="background:${col[x.c]}"></i><b>${x.lab}</b> ${ESC(x.txt)}</li>`).join('')}</ul>
-    <small>Soil moisture and temperature are live from Environment Southland's <b>Heddon Bush</b> site – the consent site (condition 7): no MES above 69% water-filled pores. Rain is the 24-hour forecast from the Effluent tab. Cleanways' dispatcher also checks these and wind before sending a truck and records them in TotalVision. Driver confirms no stock, no cracks over 10 mm, 20 m from boundaries and water, max 5 mm per pass.</small></details>`; }
+    <small>Soil moisture and temperature are live from Environment Southland's <b>Heddon Bush</b> site – the consent site (condition 7): no MES above 69% water-filled pores. Rain is the 24-hour forecast from the Effluent tab. WasteCo's dispatcher also checks these and wind before sending a truck and records them in TotalVision. Driver confirms no stock, no cracks over 10 mm, 20 m from boundaries and water, max 5 mm per pass.</small></details>`; }
 // ---- MES: season progress – loads carted against the target
 function mesProg(){ const st=mesSet(), t=mesToday(), S=mesSeason(t), rows=((MES.data&&MES.data.rows)||[]).filter(r=>mesSeason(r.date)===S), m3L=st.loadL/1000;
   const M={}; let pads=0, ha=0, loads=0, est=0;
@@ -3766,15 +3766,15 @@ function mesProg(){ const st=mesSet(), t=mesToday(), S=mesSeason(t), rows=((MES.
   const perPad=pads?loads/pads:(3.9*st.depth*10/m3L);
   let cap=0; MES_BLOCKS.forEach(([b])=>MES_PADS[b].forEach(n=>{ const used=((MES.data&&MES.data.rows)||[]).filter(r=>r.block===b&&+r.pad===+n&&mesSeason(r.date)===S).length; cap+=Math.max(0,st.max-used)*(mesHa(b,n)||0)*st.depth*10/m3L; }));
   return {st,M,pads,ha,loads,left,weeksLeft,daysLeft,end,perWeek:weeksLeft>0?left/weeksLeft:null,padsWeek:weeksLeft>0?left/perPad/weeksLeft:null,cap,S,anyAct:rows.some(r=>r.loads!=null&&r.loads!=='')}; }
-function mesProgCard(){ const P=mesProg(), st=P.st, f1=v=>Math.round(v*10)/10, ml=l=>f1(l*st.loadL/1e6), pct=Math.min(100,Math.round(P.loads/st.target*100));
+function mesProgCard(){ const P=mesProg(), st=P.st, f1=v=>Math.round(v*10)/10, ml=l=>(Math.round(l*st.loadL/1e4)/100).toFixed(2), pct=Math.min(100,Math.round(P.loads/st.target*100));
   const months=Object.keys(P.M).sort();
   const short=P.cap<P.left;
   return `<details class="mesprog"><summary><div class="mpbar"><b>${Math.round(P.loads)} of ${st.target} loads <span style="font-weight:500;font-size:12px;color:#666">(estimate from paddock areas selected)</span></b><small>${P.S} season · ${ml(P.loads)} of ${ml(st.target)} million litres · ${P.pads} paddocks, ${f1(P.ha)} ha</small><span><i style="width:${pct}%"></i></span></div>
-     <div class="mpk"><div><small>Still to go</small><b>${Math.round(P.left)}</b><small>loads · ${ml(P.left)} ML</small></div><div><small>Needed per week</small><b>${P.perWeek!=null?Math.ceil(P.perWeek):'–'}</b><small>loads${P.padsWeek!=null?` · ≈ ${Math.ceil(P.padsWeek)} paddocks`:''}</small></div><div><small>Time left</small><b>${f1(P.weeksLeft)}</b><small>weeks to ${mesDm(P.end)}</small></div></div></summary>
+     <div class="mpk"><div><small>Still to go</small><b>${Math.round(P.left)}</b><small>loads · ${ml(P.left)} million litres</small></div><div><small>Needed per week</small><b>${P.perWeek!=null?Math.ceil(P.perWeek):'–'}</b><small>loads${P.padsWeek!=null?` · ≈ ${Math.ceil(P.padsWeek)} paddocks`:''}</small></div><div><small>Time left</small><b>${f1(P.weeksLeft)}</b><small>weeks to ${mesDm(P.end)}</small></div></div></summary>
     <div class="rowrap"><table class="mest"><tr><th>Month</th><th>Paddocks</th><th>Hectares</th><th>Loads</th><th>Litres</th><th>Avg per week</th></tr>
       ${months.map(k=>{ const x=P.M[k], dIn=new Date(+k.slice(0,4),+k.slice(5,7),0).getDate(), d=k===mesToday().slice(0,7)?+mesToday().slice(8):dIn;
-        return `<tr><td>${new Date(k+'-15T12:00:00').toLocaleDateString('en-NZ',{month:'long',year:'numeric'})}</td><td>${x.pads}</td><td>${f1(x.ha)}</td><td><b>${Math.round(x.loads)}</b>${x.act&&x.act<x.pads?' <small>part actual</small>':x.act?' <small>actual</small>':''}</td><td>${(Math.round(x.loads*st.loadL/1e5)/10).toLocaleString('en-NZ')} ML</td><td>${f1(x.loads/d*7)}</td></tr>`; }).join('')||'<tr><td colspan="6">No paddocks selected yet this season.</td></tr>'}
-      <tr class="tot"><td>Season to date</td><td>${P.pads}</td><td>${f1(P.ha)}</td><td><b>${Math.round(P.loads)}</b></td><td>${ml(P.loads)} ML</td><td></td></tr></table></div>
+        return `<tr><td>${new Date(k+'-15T12:00:00').toLocaleDateString('en-NZ',{month:'long',year:'numeric'})}</td><td>${x.pads}</td><td>${f1(x.ha)}</td><td><b>${Math.round(x.loads)}</b>${x.act&&x.act<x.pads?' <small>part actual</small>':x.act?' <small>actual</small>':''}</td><td>${ml(x.loads)} million litres</td><td>${f1(x.loads/d*7)}</td></tr>`; }).join('')||'<tr><td colspan="6">No paddocks selected yet this season.</td></tr>'}
+      <tr class="tot"><td>Season to date</td><td>${P.pads}</td><td>${f1(P.ha)}</td><td><b>${Math.round(P.loads)}</b></td><td>${ml(P.loads)} million litres</td><td></td></tr></table></div>
     <small>Loads are worked out from each paddock's area × ${st.depth} mm (${st.depth*10} m³/ha) ÷ ${st.loadL.toLocaleString('en-NZ')} L per load${P.anyAct?', or the actual loads where they are filled in on the register':''}. Target ${st.target} loads by ${mesDm(P.end)}. ${short?`<b class="bad">Room left in the MES paddocks at ${st.depth} mm is about ${Math.round(P.cap)} loads – short of the ${Math.round(P.left)} still to go. Going to ${st.maxDepth} mm (the consent limit per application) would lift that to about ${Math.round(P.cap*st.maxDepth/st.depth)}.</b>`:`Room left in the MES paddocks at ${st.depth} mm: about ${Math.round(P.cap)} loads.`} For exact loads, fill in "Actual loads" on the <a href="${MES_SHEET}" target="_blank" rel="noopener">register</a> from WasteCo's TotalVision records.</small></details>`; }
 // ---- MES: label fitting – largest font (and best rotation) that keeps the label inside its paddock
 function mesPip(x,y,q){ let c=false; for(let i=0,j=q.length-1;i<q.length;j=i++){ const a=q[i],b=q[j]; if(((a[1]>y)!==(b[1]>y))&&(x<(b[0]-a[0])*(y-a[1])/(b[1]-a[1])+a[0])) c=!c; } return c; }
@@ -3783,7 +3783,7 @@ function mesFitLabel(path,lx,ly,f0,lines,chars){ const q=path.match(/-?\d+\.\d+ 
     return [[-dx,-dy],[dx,-dy],[dx,dy],[-dx,dy],[0,-dy],[0,dy],[-dx,0],[dx,0]].every(([a,b])=>mesPip(lx+a,ly+b,q)); };
   let best={f:0,rot:false}; for(const rot of [false,true]){ let f=f0; while(f>=3.2&&!fits(f,rot)) f*=0.9; if(f>=3.2&&(!rot?f>best.f:f>best.f*1.3)) best={f,rot}; }
   return best.f?best:{f:3.2,rot:false}; }
-// ---- MES: booking several paddocks at once (in the order Cleanways should do them)
+// ---- MES: booking several paddocks at once (in the order WasteCo should do them)
 function mesInList(B,n){ return MES.list.findIndex(x=>x.b===B&&x.n===+n); }
 function mesToggle(B,n){ n=+n; const i=mesInList(B,n); MES.sel=n; MES.sent='';
   if(i>=0){ MES.list.splice(i,1); return; }
@@ -3792,7 +3792,7 @@ function mesToggle(B,n){ n=+n; const i=mesInList(B,n); MES.sel=n; MES.sent='';
 function mesBookingRows(){ const st=mesSet(), m3L=st.loadL/1000;
   return MES.list.map((x,i)=>{ const ha=mesHa(x.b,x.n)||0, p=mesPad(x.b,x.n), s=mesState(x.b,x.n), m3=Math.round(ha*st.depth*10);
     return {i:i+1,b:x.b,n:x.n,name:MES_BLOCKS.find(b=>b[0]===x.b)[1],farm:MES_FARM[x.b],ha,m3,loads:Math.round(m3/m3L*10)/10,no:(p.cnt||0)+1,c:s.c,g:s.g}; }); }
-function mesBookingCard(){ const st=mesSet(), R=mesBookingRows(); if(!R.length) return `<div class="messel"><p><b>Tap paddocks to book them for MES</b> – in the order Cleanways should do them. Tap again to take one off.</p>${MES.sent?`<div class="mesmsg ok">${ESC(MES.sent)}</div>`:''}</div>`;
+function mesBookingCard(){ const st=mesSet(), R=mesBookingRows(); if(!R.length) return `<div class="messel"><p><b>Tap paddocks to book them for MES</b> – in the order WasteCo should do them. Tap again to take one off.</p>${MES.sent?`<div class="mesmsg ok">${ESC(MES.sent)}</div>`:''}</div>`;
   const tot=R.reduce((a,r)=>({ha:a.ha+r.ha,m3:a.m3+r.m3,loads:a.loads+r.loads}),{ha:0,m3:0,loads:0});
   const who=STAFF.name||(()=>{ try{ return localStorage.getItem('gvmap.signer')||''; }catch(e){ return ''; } })(), warn=R.filter(r=>r.c!=='go');
   return `<div class="messel"><div class="meshd"><b>This booking – ${R.length} paddock${R.length>1?'s':''}</b><span>${Math.round(tot.ha*10)/10} ha · ≈ ${Math.round(tot.m3)} m³ · ≈ ${Math.round(tot.loads)} loads</span><em class="ok"><a href="#" data-mesclr>Clear</a></em></div>
@@ -3800,8 +3800,8 @@ function mesBookingCard(){ const st=mesSet(), R=mesBookingRows(); if(!R.length) 
     ${warn.length?`<div class="mesmsg bad">Not showing green: ${warn.map(r=>r.n+(r.c==='soon'?' (grazing planned '+mesDm(r.g.next)+')':' (not grazed in the last '+st.win+' days)')).join(', ')}. Only send these if the farm confirms they're grazed and ready.</div>`:''}
     <div class="meschk"><b>Before you send – tick each one (for every paddock above)</b>${MES_CHECKS.map(c=>`<label><input type="checkbox" data-mesck="${c[0]}" ${MES.ck[c[0]]?'checked':''}> ${c[1]}</label>`).join('')}</div>
     <div class="mesform"><label>Submitted by<input id="mesBy" value="${ESC(who)}" placeholder="Your name"></label><label>Start date<input id="mesDate" type="date" value="${mesToday()}"></label>
-      <label class="full">Comments for Cleanways<textarea id="mesCom" rows="2" placeholder="e.g. enter off Mayfield Road"></textarea></label>
-      ${MES_URL?`<button class="btn" id="mesSend" ${MES.sending||!MES_CHECKS.every(c=>MES.ck[c[0]])?'disabled':''}>${MES.sending?'Sending…':`Send ${R.length} paddock${R.length>1?'s':''} to Cleanways`}</button><small>One email to Cleanways/WasteCo, Eise (LEI) and Dave with the paddocks in this order, a map and the season's loads; each paddock is added to the register.</small>`:''}</div>
+      <label class="full">Comments for WasteCo<textarea id="mesCom" rows="2" placeholder="e.g. enter off Mayfield Road"></textarea></label>
+      ${MES_URL?`<button class="btn" id="mesSend" ${MES.sending||!MES_CHECKS.every(c=>MES.ck[c[0]])?'disabled':''}>${MES.sending?'Sending…':`Send ${R.length} paddock${R.length>1?'s':''} to WasteCo`}</button><small>One email to WasteCo/WasteCo, Eise (LEI) and Dave with the paddocks in this order, a map and the season's loads; each paddock is added to the register.</small>`:''}</div>
     ${MES.sent?`<div class="mesmsg ok">${ESC(MES.sent)}</div>`:''}</div>`; }
 // ---- MES: map picture for the email (built from the same outlines, booked paddocks numbered in order)
 function mesMapSvg(B,list){ const st=mesSet(), own=MES_PADS[B]; let shapes=[], view;
@@ -3870,7 +3870,7 @@ function officeMES(){
 </div>`; }
   const R=mesRows(B).slice().reverse();
   const reg=`<div class="mesreg"><div class="meshd"><b>${ESC(name)} – selections this season</b><span><a href="${MES_SHEET}" target="_blank" rel="noopener">All paddocks done, every season →</a></span></div>
-    ${R.length?`<div class="rowrap"><table class="mest"><tr><th>Date</th><th>Pdk</th><th>No.</th><th>By</th><th>Comment to Cleanways</th></tr>${R.map(r=>{ const all=mesRows(B).filter(q=>+q.pad===+r.pad); return `<tr><td>${mesDm(r.date)}</td><td><b>${r.pad}</b></td><td>${all.indexOf(r)+1} of ${st.max}</td><td>${ESC(r.by||'')}</td><td>${ESC(r.comment||'')}</td></tr>`; }).join('')}</table></div>`:`<p>No MES on ${ESC(name)} yet this season – every MES paddock shows green.</p>`}</div>`;
+    ${R.length?`<div class="rowrap"><table class="mest"><tr><th>Date</th><th>Pdk</th><th>No.</th><th>By</th><th>Comment to WasteCo</th></tr>${R.map(r=>{ const all=mesRows(B).filter(q=>+q.pad===+r.pad); return `<tr><td>${mesDm(r.date)}</td><td><b>${r.pad}</b></td><td>${all.indexOf(r)+1} of ${st.max}</td><td>${ESC(r.by||'')}</td><td>${ESC(r.comment||'')}</td></tr>`; }).join('')}</table></div>`:`<p>No MES on ${ESC(name)} yet this season – every MES paddock shows green.</p>`}</div>`;
   return `<div class="ofbd mes">
     <div class="mesblk">${MES_BLOCKS.map(b=>`<button data-mesb="${b[0]}" class="${b[0]===B?'on':''}">${b[1]}${b[0]==='gv4'?' <small>grazing pilot</small>':''}</button>`).join('')}</div>
     ${MES.data.offline||!MES_URL?`<div class="rostat wrn">● Preview: showing the Clappia history up to 23 Nov 2026. New selections can't be sent until the MES register's web app is connected.</div>`:''}${MES.err?`<div class="rostat bad">● ${ESC(MES.err)}</div>`:''}
@@ -3894,7 +3894,7 @@ async function mesSend(){ if(MES.sending||!MES_URL||!MES.list.length) return; co
   for(const b of blocks){ const png=await mesMapPng(b,MES.list.filter(x=>x.b===b)); if(png) maps.push({block:b,name:MES_BLOCKS.find(x=>x[0]===b)[1],png:png.split(',')[1]}); }
   const items=R.map(r=>({block:r.b,blockName:r.name,farm:r.farm,pad:r.n,ha:r.ha}));
   fetch(MES_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'addMany',items,date,by,comment:com,checks:MES_CHECKS.filter(c=>MES.ck[c[0]]).map(c=>c[1]).join('; '),maps,source:'GV1 dashboard'})}).then(r=>r.json())
-    .then(r=>{ MES.sending=false; if(r.ok){ R.forEach(x=>MES.data.rows.push({date,block:x.b,pad:x.n,by,comment:com})); MES.sent=`Sent – paddock${R.length>1?'s':''} ${R.map(x=>x.n).join(', ')} emailed to Cleanways in that order and added to the register.`; MES.list=[]; MES.ck={}; try{ localStorage.setItem('gvmap.signer',by); }catch(e){} } else toast(r.error||'Could not send'); officeRender(); })
+    .then(r=>{ MES.sending=false; if(r.ok){ R.forEach(x=>MES.data.rows.push({date,block:x.b,pad:x.n,by,comment:com})); MES.sent=`Sent – paddock${R.length>1?'s':''} ${R.map(x=>x.n).join(', ')} emailed to WasteCo in that order and added to the register.`; MES.list=[]; MES.ck={}; try{ localStorage.setItem('gvmap.signer',by); }catch(e){} } else toast(r.error||'Could not send'); officeRender(); })
     .catch(()=>{ MES.sending=false; toast('No connection – not sent'); officeRender(); }); }
 
 // ---- Cultivation whiteboard (same columns and key as the "Cultivation Board Template" sheet)
