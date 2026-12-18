@@ -125,6 +125,22 @@ function sendSelection_(st, blockName, pad, date, by, comment, no, ha, checks) {
   MailApp.sendEmail({to: st.to, cc: st.cc, subject: 'MES Paddock Number - (' + LABEL[blockName] + ') - ' + pad, htmlBody: html, name: 'Gladvale Farms'});
 }
 
+// The same traffic lights as "Is it OK to apply MES today?" on the MES Application Info page
+const HOL = ['2026-10-26','2026-12-25','2026-12-28','2027-01-01','2027-01-04','2027-02-08','2027-03-26','2027-03-29','2027-03-30','2027-10-25','2027-12-27','2027-12-28'];
+function cond_(st, P) {
+  const now = new Date(), t = Utilities.formatDate(now, TZ, 'yyyy-MM-dd'), h = +Utilities.formatDate(now, TZ, 'H'), dow = +Utilities.formatDate(now, TZ, 'u') % 7, e = P.env || {}, L = [];
+  const inW = inWin_(t, st);
+  L.push([inW ? 'g' : 'r', 'Application season', inW ? 'Open (1 Oct – 31 Mar)' : 'Closed – MES only 1 Oct to 31 Mar']);
+  const hol = HOL.indexOf(t) >= 0; L.push([dow === 0 || dow === 6 || hol ? 'r' : 'g', 'Working day', dow === 0 || dow === 6 ? 'Weekend – no MES' : hol ? 'Public holiday – no MES' : 'Weekday']);
+  L.push([h >= 8 && h < 17 ? 'g' : 'a', 'Hours', h >= 8 && h < 17 ? 'Within 8 am – 5 pm' : 'Only between 8 am and 5 pm']);
+  const r = e.rain24; L.push([r == null ? 'a' : r >= 20 ? 'r' : r >= 15 ? 'a' : 'g', 'Rain next 24 h', r == null ? 'No forecast' : r + ' mm' + (r >= 20 ? ' – no MES' : ' – under 20 mm')]);
+  const hb = e.hb || {}, lim = e.hbMax || 69, m = hb.sm, so = hb.st;
+  L.push([m == null ? 'a' : m > lim ? 'r' : m > lim - 3 ? 'a' : 'g', 'Soil moisture – Heddon Bush', m == null ? 'No reading' : m + '% water-filled pores' + (m > lim ? ' – above ' + lim + '%, too wet' : m > lim - 3 ? ' – close to the ' + lim + '% limit' : ' – under ' + lim + '%, OK')]);
+  L.push([so == null ? 'a' : so <= 7 ? 'r' : 'g', 'Soil temperature – Heddon Bush', so == null ? 'No reading' : so + '°' + (so <= 7 ? ' – too cold' : ' – above 7°')]);
+  const w = L.some(x => x[0] === 'r') ? 'r' : L.some(x => x[0] === 'a') ? 'a' : 'g';
+  return {w: w, lights: L, asAt: Utilities.formatDate(now, TZ, 'EEE d MMM, h:mm a'), hbAt: hb.at || ''};
+}
+
 // One booking = several paddocks in the order Cleanways should do them; one email with a map and the season's loads
 function booking_(b) {
   const items = (b.items || []).slice(0, 30), date = String(b.date || '').slice(0, 10), by = String(b.by || '').trim().slice(0, 80);
@@ -157,7 +173,7 @@ function booking_(b) {
   const maps = (b.maps || []).filter(m => m && m.png).slice(0, 4), inline = {}, attach = [];
   maps.forEach((m, k) => { const blob = Utilities.newBlob(Utilities.base64Decode(m.png), 'image/png', 'MES map ' + (m.name || k + 1) + '.png'); inline['map' + k] = blob; attach.push(blob); });
   const E = bookingEmail_({list: list, date: Utilities.formatDate(new Date(date + 'T12:00:00'), TZ, 'EEE d MMM yyyy'), by: by, comment: comment, checks: checks, st: st, prog: prog,
-    maps: maps.map((m, k) => ({cid: 'map' + k, name: m.name})), links: {register: SpreadsheetApp.getActive().getUrl(), info: 'https://www.gladvalefarms.co.nz/mes-application-info.html'}});
+    maps: maps.map((m, k) => ({cid: 'map' + k, name: m.name})), cond: cond_(st, prog), links: {register: SpreadsheetApp.getActive().getUrl(), info: 'https://www.gladvalefarms.co.nz/mes-application-info.html'}});
   if (st.to) MailApp.sendEmail({to: st.to, cc: st.cc, subject: E.subject, htmlBody: E.html, inlineImages: inline, attachments: attach, name: 'Gladvale Farms'});
   return {ok: true, id: bid, count: rows.length};
 }
@@ -166,9 +182,24 @@ function booking_(b) {
 function bookingEmail_(o) {
   const st = o.st, P = o.prog, T = o.list.reduce((a, r) => ({ha: a.ha + r.ha, m3: a.m3 + r.m3, loads: a.loads + r.loads}), {ha: 0, m3: 0, loads: 0});
   const esc = t => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;'), r1 = v => Math.round(v * 10) / 10, ML = l => r1(l * st.loadL / 1e6);
-  const blocks = [...new Set(o.list.map(r => r.block))];
-  const subject = 'MES paddocks – ' + blocks.join(' & ') + ' – ' + o.list.map(r => r.pad).join(', ') + ' (from ' + o.date + ')';
   const td = 'style="padding:6px 10px;border-bottom:1px solid #e5e7eb"', th = 'style="padding:6px 10px;text-align:left;background:#f3f4f6;font-size:12px;color:#4b5563"';
+  const blocks = [...new Set(o.list.map(r => r.block))];
+  const C = o.cond, COL = {g: '#43a047', a: '#f9a825', r: '#e53935'}, BG = {g: '#e8f5e9', a: '#fff8e1', r: '#ffebee'};
+  const h2 = t => '<h3 style="margin:22px 0 8px;font-size:17px;color:#1f2328">' + t + '</h3>';
+  const condH = !C ? '' : h2('Is it OK to apply MES today?') +
+    '<div style="padding:10px 14px;border-radius:8px;background:' + BG[C.w] + ';border-left:6px solid ' + COL[C.w] + '"><b style="font-size:16px">' + ({g: 'Good to go today', a: 'Check before booking', r: 'Not today'})[C.w] + '</b><br><span style="font-size:12px;color:#6b7280">As at ' + esc(C.asAt) + (C.hbAt ? ' · Heddon Bush reading ' + esc(C.hbAt) : '') + '</span></div>' +
+    '<table style="border-collapse:collapse;width:100%;margin-top:6px">' + C.lights.map(x => '<tr><td style="padding:6px 8px;width:18px;border-bottom:1px solid #f0f0f0"><span style="display:inline-block;width:14px;height:14px;border-radius:7px;background:' + COL[x[0]] + '"></span></td><td style="padding:6px 8px;border-bottom:1px solid #f0f0f0"><b>' + esc(x[1]) + '</b></td><td style="padding:6px 8px;border-bottom:1px solid #f0f0f0;color:#374151">' + esc(x[2]) + '</td></tr>').join('') + '</table>' +
+    '<p style="font-size:12px;color:#6b7280">Soil moisture and temperature are live from Environment Southland\'s Heddon Bush site (consent condition 7: no MES above 69% water-filled pores). Rain is the 24-hour forecast for the farm.</p>';
+  const mon = k => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4), PT = P.total, pct = Math.min(100, PT.loads / st.target * 100);
+  const kpi = (l, v, sub) => '<td style="padding:10px 12px;background:#f6f8f9;border-radius:6px;width:33%;vertical-align:top"><div style="font-size:12px;color:#6b7280">' + l + '</div><div style="font-size:20px;font-weight:700">' + v + '</div><div style="font-size:12px;color:#6b7280">' + sub + '</div></td>';
+  const progH = h2('Loads carted this season') +
+    '<p style="font-size:13px;color:#4b5563;margin:0 0 8px">' + esc(P.season) + ' season · target ' + st.target + ' loads (' + ML(st.target) + ' million litres) by ' + esc(P.endNice || P.end) + ' · ' + st.loadL.toLocaleString('en-NZ') + ' L per load at ' + st.depth + ' mm. <b>Includes this booking</b>; estimate from paddock areas selected.</p>' +
+    '<div style="height:12px;background:#e5e7eb;border-radius:6px;overflow:hidden"><div style="height:12px;width:' + pct.toFixed(1) + '%;background:#2e7d32"></div></div>' +
+    '<table style="width:100%;border-collapse:separate;border-spacing:6px;margin:8px -6px 0"><tr>' + kpi('Carted so far', Math.round(PT.loads) + ' loads', ML(PT.loads) + ' ML · ' + PT.pads + ' paddocks · ' + PT.ha + ' ha') + kpi('Still to go', Math.round(P.left) + ' loads', ML(P.left) + ' ML') + kpi('Needed per week', P.perWeek != null ? Math.ceil(P.perWeek) + ' loads' : '–', (P.weeksLeft != null ? P.weeksLeft + ' weeks left' : '')) + '</tr></table>' +
+    '<table style="border-collapse:collapse;width:100%;margin-top:8px"><tr><th ' + th + '>Month</th><th ' + th + '>Paddocks</th><th ' + th + '>Hectares</th><th ' + th + '>Loads</th><th ' + th + '>Litres</th></tr>' +
+    (P.months || []).map(x => '<tr><td ' + td + '>' + mon(x.month) + '</td><td ' + td + '>' + x.pads + '</td><td ' + td + '>' + x.ha + '</td><td ' + td + '><b>' + Math.round(x.loads) + '</b></td><td ' + td + '>' + ML(x.loads) + ' ML</td></tr>').join('') +
+    '<tr><td ' + td + '><b>Season to date</b></td><td ' + td + '><b>' + PT.pads + '</b></td><td ' + td + '><b>' + PT.ha + '</b></td><td ' + td + '><b>' + Math.round(PT.loads) + '</b></td><td ' + td + '><b>' + ML(PT.loads) + ' ML</b></td></tr></table>';
+  const subject = 'MES paddocks – ' + blocks.join(' & ') + ' – ' + o.list.map(r => r.pad).join(', ') + ' (from ' + o.date + ')';
   const html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2328;max-width:720px">' +
     '<p>Hi Cleanways team,</p><p>Please apply MES to the following paddock' + (o.list.length > 1 ? 's, in this order' : '') + ', starting <b>' + esc(o.date) + '</b>:</p>' +
     '<table style="border-collapse:collapse;width:100%"><tr><th ' + th + '>Order</th><th ' + th + '>Farm / block</th><th ' + th + '>Paddock</th><th ' + th + '>Area</th><th ' + th + '>≈ m³ at ' + st.depth + ' mm</th><th ' + th + '>≈ loads</th><th ' + th + '>Application</th></tr>' +
@@ -178,8 +209,7 @@ function bookingEmail_(o) {
     o.maps.map(m => '<p style="margin:14px 0 4px"><b>Map – ' + esc(m.name) + '</b> (booked paddocks in blue, numbered in order)</p><img src="cid:' + m.cid + '" alt="MES map ' + esc(m.name) + '" style="width:100%;max-width:720px;border:1px solid #e5e7eb;border-radius:6px">').join('') +
     (o.comment ? '<p style="margin-top:14px"><b>Comments:</b> ' + esc(o.comment) + '</p>' : '') +
     (o.checks ? '<p><b>Checked by the farm before booking:</b><br>' + o.checks.split('; ').map(c => '✔ ' + esc(c)).join('<br>') + '</p>' : '') +
-    '<div style="margin-top:14px;padding:10px 12px;background:#f6f8f9;border-radius:6px"><b>Season ' + esc(P.season) + ' so far</b> (estimate from paddock areas selected, including this booking): ' +
-    '<b>' + Math.round(P.total.loads) + ' of ' + st.target + ' loads</b> (' + ML(P.total.loads) + ' of ' + ML(st.target) + ' million litres) · ' + Math.round(P.left) + ' loads still to go · about <b>' + (P.perWeek != null ? Math.ceil(P.perWeek) : '–') + ' loads a week</b> needed until ' + esc(P.endNice || P.end) + '.</div>' +
+    condH + progH +
     '<p>Selected by ' + esc(o.by) + '.</p><p>Regards,<br>Gladvale Farms Limited</p>' +
     '<p style="font-size:12px;color:#6b7280"><a href="' + o.links.info + '">MES Application Info</a> · <a href="' + o.links.register + '">MES register</a></p></div>';
   return {subject: subject, html: html};
