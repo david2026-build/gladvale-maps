@@ -932,7 +932,7 @@ details.xnote{margin:4px 0 6px}details.xnote>summary{cursor:pointer;color:#5b6b5
 .office .effsub button.on .ckb{background:rgba(255,255,255,.92)}
 @media(max-width:600px){.office .effsub{grid-template-columns:repeat(2,1fr)}}
 .ckf .elnk{white-space:nowrap;font-size:12px;color:#1a5fb4;text-decoration:none;border:1px solid #b8cbe6;border-radius:10px;padding:1px 7px;margin-left:4px}
-.etr .twrn{color:#b26a00;font-weight:600}
+.etr .twrn{color:#b26a00;font-weight:600}.effdue{margin:4px 0 2px;font-size:12px;line-height:1.45}.effdue .twrn{color:#b26a00;font-weight:600}.effdue small{color:#666}
 .etr .eallst{margin:4px 0 10px;padding:8px 10px;border-radius:8px;background:#fff4e5;border:1px solid #ffcc80;color:#8a5000;font-size:13px}.etr .eallst.ok{background:#e8f5e9;border-color:#a5d6a7;color:#1b5e20}
 .ckf .etph{margin:10px 0;padding:10px;border:1px dashed #b7c7bb;border-radius:10px;background:#f8fbf9}.ckf .etph small{color:#666}.ckf .etph label{margin-top:6px;display:inline-block}.ckf .etph img{display:block;max-width:220px;max-height:220px;margin-top:8px;border-radius:8px}
 .ckf .eallbox{background:#fff8e1;border:1px solid #ffe082;border-radius:8px;padding:8px}
@@ -2280,6 +2280,14 @@ const EFF_QUIZ=[   // [question, options, multi]  – answers are marked by the 
  ['What is the minimum return period for the discharge of effluent?',['20 days','28 days','35 days','Not Specified']],
  ['How should you decide when to apply effluent?',["When its not raining",'Only in Spring and Summer','By checking the Environment Southland beacon website']]];
 const EFF_DISC='I understand the effluent system and the importance of operating the system in compliance with all regional rules and farm policies. By submitting this form, I agree to take equal responsibility of the effluent system – along with other fully trained staff and directors. I understand that failure to follow the rules and plans above may result in disciplinary action from my employer, with instant dismissal from employment being a possibility in serious cases. I understand that I may also face legal action from the Regional Council if serious breaches of consents/plans were caused through my actions (or lack of action).';
+// Staff quiz due dates (backend: effStaffDue_) – the daily checklist stops an operator with no training form, or whose quiz is more than the grace days overdue (Dave, 20 Dec 2026)
+function effDueList(){ const T=ENV&&ENV.efftrain, L=T&&T.due; if(!L||!L.length) return '';
+  const f=d=>d?new Date(d+'T12:00:00').toLocaleDateString('en-NZ',{day:'numeric',month:'short'}):'–';
+  const one=p=>p.state==='untrained'?`<span class="tbad">${ESC(p.name)} – training form needed before they can run the system</span>`
+    :p.state==='blocked'?`<span class="tbad">${ESC(p.name)} – quiz was due ${f(p.quizDue)}, can't run the system until it's passed</span>`
+    :p.state==='grace'?`<span class="twrn">${ESC(p.name)} – quiz was due ${f(p.quizDue)}, must be done by ${f(p.graceEnd)}</span>`
+    :`<span class="tok">${ESC(p.name)}</span> – quiz due ${f(p.quizDue)}`;
+  return `<div class="effdue"><small>Quiz due dates (${T.grace||7} days' grace, then the checklist stops them):</small>${L.map(p=>`<div>${one(p)}</div>`).join('')}</div>`; }
 function effTrainSection(){
   const T=(ENV&&ENV.efftrain)||{people:[]}, f=d=>d?new Date(d+'T12:00:00').toLocaleDateString('en-NZ',{day:'numeric',month:'short',year:'numeric'}):'–';
   const due=T.trainDue?f(T.trainDue):'31 July', me=T.monthEnd?f(T.monthEnd):'month end', mon=new Date().toLocaleDateString('en-NZ',{month:'long'});
@@ -2287,7 +2295,7 @@ function effTrainSection(){
   const qCell=p=>p.quizState==='done'?`<span class="tok">✓ ${mon} passed</span>`:p.quizState==='due'?`<span class="twrn">due by ${me}</span>`:`<span class="tbad">${p.quiz&&!p.passed?`not passed (${p.score}/${p.outOf})`:'not done'}</span>`;
   const rows=T.people.map(p=>`<tr><td>${ESC(p.name)}</td><td>${tCell(p)}</td><td>${qCell(p)}</td><td>${p.ok?'<span class="tok">✓ compliant</span>':`<span class="tbad">✕ ${p.why||'not compliant'}</span>`}</td></tr>`).join('');
   return `<div class="etr"><div class="ckh">Staff effluent training</div>
-   <p style="margin:4px 0 8px;font-size:13px;color:#555"><b>Training form:</b> once a year for everyone who runs the effluent system – due by <b>31 July</b> (trainer signs them off, photo with ID). <b>Effluent quiz:</b> every staff member, <b>every month</b> by month end (all ${EFF_QUIZ.length} correct). Both are saved here and emailed to the staff member, Dave and Jono.</p>
+   <p style="margin:4px 0 8px;font-size:13px;color:#555"><b>Training form:</b> once a year for everyone who runs the effluent system – due by <b>31 July</b> (trainer signs them off, photo with ID). <b>Effluent quiz:</b> every staff member, <b>every month</b> by month end (all ${EFF_QUIZ.length} correct). Both are saved here, saved as a PDF in Drive (${ESC((T.folder)||'Effluent training and quizzes')}) and emailed to the staff member, Dave and Jono. <b>Running the system:</b> the person operating it must have a training form on file and have passed the quiz in the last month (${T.grace||7} days' grace) – the daily checklist checks this.</p>${effDueList()}
    <div class="eallst ${T.allStaff?'ok':''}">${T.allStaff?`✓ ${ESC(T.allStaff.name)} (contract milker) confirmed on ${f(T.allStaff.date)} that all staff on farm have done the ${mon} quiz`:`● Waiting for the contract milker to confirm that all staff on farm have done the ${mon} quiz (tick box on their own quiz) – due by ${me}`}</div>
    <div class="btns"><button class="btn" id="etQuiz">✅ Effluent quiz</button><button class="btn" id="etTrain">📝 Effluent training form</button></div>
    <table class="etab"><tr><th>Staff member</th><th>Training form (yearly)</th><th>Quiz (${mon})</th><th>Status</th></tr>${rows||'<tr><td colspan="4">No training records yet</td></tr>'}</table>
@@ -3226,7 +3234,7 @@ function officeTasks(){
     if(!mtLive(t)) return `<tr class="mtph"><td>${ESC(t[1])} <small class="mtph">${t[4]==='db'?'placeholder – extract from DB':'placeholder'}</small></td><td><span class="mts">not scored yet</span></td><td>${l?dshort(l):'–'}</td><td>–</td><td class="mtact">${mtBtn(t)}</td></tr>`;
     if(MT_MEASURE.has(t[0])){ const ds=mtDoneSet(t), mm=new Date(), first=new Date(mm.getFullYear(),mm.getMonth(),1); let a=0,b=0; for(let d=new Date(first); ymdL(d)<=ymdL(mm); d.setDate(d.getDate()+1)){ if(ymdL(d)<MT_START) continue; b++; if(ds.has(ymdL(d))) a++; }
       return `<tr><td>${ESC(t[1])} <small class="mtms">measured – not scored</small></td><td><span class="mts ${mtNow(t)?'ok':''}">${mtNow(t)?'✓ done today':'not filled in yet today'}</span></td><td>${l?dshort(l):'–'}</td><td>${b?`<b>${a}/${b}</b>`:'–'}</td><td class="mtact">${mtBtn(t)}</td></tr>`; }
-    return `<tr><td>${ESC(t[1])} <small class="mtlv">live</small>${t[3]==='auto'?' <small class="mta">auto</small>':''}</td><td><span class="mts ${c}">${txt}</span></td>
+    return `<tr><td>${ESC(t[1])} <small class="mtlv">live</small>${t[3]==='auto'?' <small class="mta">auto</small>':''}${t[0]==='quiz'?effDueList():''}</td><td><span class="mts ${c}">${txt}</span></td>
       <td>${l?dshort(l):'–'}${p?` <a href="https://drive.google.com/file/d/${p.id}/view" target="_blank" rel="noopener">📷</a>`:''}</td><td>${m&&m[1]?`<b class="${pctCls(Math.round(m[0]/m[1]*100))}">${m[0]}/${m[1]}</b>`:'–'}</td><td class="mtact">${mtBtn(t)}</td></tr>`; };
   return `<div class="ofbd">
    <div class="mth"><div class="mtsc ${pctCls(cur&&cur.pct)}"><small>${now.toLocaleDateString('en-NZ',{month:'long'})} compliance</small><b>${cur&&cur.pct!=null?cur.pct+'%':'–'}</b><small>target ${MT_TARGET}% · ${cur?cur.done:0} of ${cur?cur.due:0} jobs done on time</small>
@@ -3522,7 +3530,7 @@ function ckWire(){
     const b=document.getElementById('ckGo'); b.disabled=true; b.textContent='Saving…'; const c=calc();
     post({action:'checklist',farm:META.name,name,f:d,calc:c,leakPhoto:leakPh||undefined}).then(x=>{
       if(!x.ok){ b.disabled=false; b.textContent='Submit today\'s checklist'; return toast(x.error||'Could not save'); }
-      if(ENV){ ENV.eff=x.eff; if(x.board) ENV.board=x.board; if(x.effHist) ENV.effHist=x.effHist; ENV.calc=Object.assign({},ENV.calc,c,leakPh?{leakPhoto:'pending',leakPhotoDate:c.leak}:{}); if(leakPh) setTimeout(officeLoad,4000); } window._ckDirty=false; officeRender(); document.getElementById('ofp').scrollTop=0; toast(x.permitted?'Checklist saved – Lines 1–3 may be started':'Saved – NOT permitted to start Lines 1–3'); })
+      if(ENV){ ENV.eff=x.eff; if(x.board) ENV.board=x.board; if(x.effHist) ENV.effHist=x.effHist; ENV.calc=Object.assign({},ENV.calc,c,leakPh?{leakPhoto:'pending',leakPhotoDate:c.leak}:{}); if(leakPh) setTimeout(officeLoad,4000); } window._ckDirty=false; officeRender(); document.getElementById('ofp').scrollTop=0; toast(x.permitted?'Checklist saved – Lines 1–3 may be started':'Saved – NOT permitted to start Lines 1–3'); if(x.note) setTimeout(()=>toast(x.note),3500); })
      .catch(()=>{ b.disabled=false; b.textContent='Submit today\'s checklist'; toast('No connection – not saved'); }); };
 }
 function officeRender(){
