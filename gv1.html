@@ -3170,6 +3170,7 @@ const MT=[  // id, task, freq D/W/M/A, how: photo | done | auto, tab (for auto),
  ['cams','Clean all security cameras (photo of one camera – confirms they are all cleaned)','M','photo'],
  ['efftrain','Effluent training form – everyone running the effluent system, yearly by 31 July','A','auto','et'],
  ['asd','ASD uploaded for stock movements','A','done'],
+ ['liners','Milking liners changed (every 2,500 milkings – next change worked out from the cows in milk on the grazing board)','A','liner'],
  // yearly compliance – due dates from the Gladvale Farms Public Calendar (id, task, 'Y', how, tab, months, due dates MM-DD)
  ['bucket','Effluent bucket rate test (Effluent checklist → bucket test)','Y','auto','ck',null,['01-20']],
  ['nitrogen','Director check of farm nitrogen reporting compliance (quarterly)','Y','done',null,null,['01-01','04-01','07-01','10-01']],
@@ -3187,7 +3188,7 @@ const MT=[  // id, task, freq D/W/M/A, how: photo | done | auto, tab (for auto),
 const MT_SEED={planrev:'2026-07-25'};
 const MTF={D:'Daily',W:'Weekly',M:'Monthly',A:'As required',Y:'Compliance calendar (Gladvale Farms Public Calendar)'};
 const MT_MEASURE=new Set(['jobs']);   // tracked and shown, but not part of the compliance score
-const MT_LIVE=new Set(['bucket','effsample','planrev','backflow','watermeter','pic','houses','policy','plant','vet','rcinfo','workboard','jobs','roster','effck','ph_ponds','ph_sand','ph_solids','effboard','leak','quiz','efftrain','cams']);   // the rest are placeholders – shown but not scored yet
+const MT_LIVE=new Set(['liners','bucket','effsample','planrev','backflow','watermeter','pic','houses','policy','plant','vet','rcinfo','workboard','jobs','roster','effck','ph_ponds','ph_sand','ph_solids','effboard','leak','quiz','efftrain','cams']);   // the rest are placeholders – shown but not scored yet
 const mtLive=t=>MT_LIVE.has(t[0]);
 const ymdL=d=>d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0');
 const pd=s=>new Date(s+'T00:00:00');
@@ -3223,6 +3224,7 @@ function mtYear(t){ const now=new Date(); now.setHours(0,0,0,0); const ds=mtDues
 function mtStatus(t){ const today=ymdL(new Date()), now=new Date();
   if(t[0]==='efftrain'){ const T=ENV&&ENV.efftrain; if(!T||!T.people) return ['','yearly, by 31 July']; const n=T.people.filter(p=>p.trainState==='needed').length, d=T.people.filter(p=>p.trainState==='due').length;
     return n?['bad',`${n} staff need a training form`]:d?['wrn',`${d} due again by 31 July`]:['ok','✓ all trained for this year']; }
+  if(t[0]==='liners') return linerStatus();
   if(t[2]==='A') return ['','as required'];
   if(t[2]==='Y') return mtYear(t);
   if(mtNow(t)) return ['ok','✓ done '+(t[2]==='D'?'today':t[2]==='W'?'this week':'this month')];
@@ -3237,6 +3239,7 @@ function mtBtn(t){
   if(t[0]==='bucket') return `${docLink('bucket','📄 Info ↗')} <button class="btn alt mtb" data-tab="ck">Bucket test</button>`;
   if(t[3]==='auto') return t[0]==='effck'?`<button class="btn alt mtb" data-tab="ck">Checklist</button><button class="btn alt mtb" data-mtnr="1">Not run today</button>`
                                           :t[0]==='effboard'?`<button class="btn alt mtb" data-tab="eb">Effluent board</button><button class="btn alt mtb" data-mt="effboard" data-note="no shifts this week">No shifts this week</button>`:`<button class="btn alt mtb" data-tab="${t[4]}">${{ck:'Effluent checklist',eq:'Effluent quiz',et:'Training form',eb:'Effluent board',jb:'Jobs to do',ro:'Roster',cw:'Cultivation whiteboard'}[t[4]]||'Open'}</button>`;
+  if(t[0]==='liners') return `<button class="btn mtb" data-ln="today">✓ Done</button><button class="btn alt mtb" data-lnd="1" title="Record a change on an earlier day">📅</button><input type="date" id="lnDate" max="${ymdL(new Date())}" style="display:none;width:auto;margin-left:3px">`;
   if(t[0]==='planrev') return `<button class="btn mtb" data-prf="1">📝 Review form</button>`;
   if(t[0]==='effsample') return `${docLink('loading','📄 Info ↗')} <button class="btn alt mtb" data-tab="ck">Load test</button> <button class="btn mtb" data-mt="effsample" data-note="samples collected">✓ Samples collected</button>`;
   if(t[0]==='jobs') return `<button class="btn alt mtb" data-tab="jb">Jobs to do</button><label class="btn alt mtb" title="Photo of your own jobs list instead">📷<input type="file" accept="image/*" capture="environment" data-mtph="jobs" hidden></label>`;
@@ -3248,31 +3251,28 @@ function mtBtn(t){
 function officeTasks(){
   const now=new Date(), cur=mtMonth(now.getFullYear(),now.getMonth()+1), ph=(ENV&&ENV.tasks&&ENV.tasks.photo)||{};
   const hist=[]; for(let i=1;i<=6;i++){ const d=new Date(now.getFullYear(),now.getMonth()-i,1), r=mtMonth(d.getFullYear(),d.getMonth()+1); if(r&&r.due) hist.push([d.toLocaleDateString('en-NZ',{month:'short',year:'2-digit'}),r.pct]); }
-  const last=t=>{ if(t[2]==='Y') return mtYearLast(t); const a=mtDone(t[0]); return a.length?a.slice().sort().pop():''; };
+  const last=t=>{ if(t[0]==='liners') return (ENV&&ENV.liners&&ENV.liners.ok&&ENV.liners.lastChangedOn)||''; if(t[2]==='Y') return mtYearLast(t); const a=mtDone(t[0]); return a.length?a.slice().sort().pop():''; };
   const row=t=>{ const [c,txt]=mtStatus(t), l=last(t), p=ph[t[0]], m=cur&&cur.per[t[0]];
     if(!mtLive(t)) return `<tr class="mtph"><td>${ESC(t[1])} <small class="mtph">${t[4]==='db'?'placeholder – extract from DB':'placeholder'}</small></td><td><span class="mts">not scored yet</span></td><td>${l?dshort(l):'–'}</td><td>–</td><td class="mtact">${mtBtn(t)}</td></tr>`;
     if(MT_MEASURE.has(t[0])){ const ds=mtDoneSet(t), mm=new Date(), first=new Date(mm.getFullYear(),mm.getMonth(),1); let a=0,b=0; for(let d=new Date(first); ymdL(d)<=ymdL(mm); d.setDate(d.getDate()+1)){ if(ymdL(d)<MT_START) continue; b++; if(ds.has(ymdL(d))) a++; }
       return `<tr><td>${ESC(t[1])} <small class="mtms">measured – not scored</small></td><td><span class="mts ${mtNow(t)?'ok':''}">${mtNow(t)?'✓ done today':'not filled in yet today'}</span></td><td>${l?dshort(l):'–'}</td><td>${b?`<b>${a}/${b}</b>`:'–'}</td><td class="mtact">${mtBtn(t)}</td></tr>`; }
-    return `<tr><td>${ESC(t[1])} <small class="mtlv">live</small>${t[3]==='auto'?' <small class="mta">auto</small>':''}${t[0]==='quiz'?effDueList():''}</td><td><span class="mts ${c}">${txt}</span></td>
+    return `<tr><td>${ESC(t[1])} <small class="mtlv">live</small>${t[3]==='auto'?' <small class="mta">auto</small>':''}${t[0]==='quiz'?effDueList():''}${t[0]==='liners'?linerFacts():''}</td><td><span class="mts ${c}">${txt}</span></td>
       <td>${l?dshort(l):'–'}${p?` <a href="https://drive.google.com/file/d/${p.id}/view" target="_blank" rel="noopener">📷</a>`:''}</td><td>${m&&m[1]?`<b class="${pctCls(Math.round(m[0]/m[1]*100))}">${m[0]}/${m[1]}</b>`:'–'}</td><td class="mtact">${mtBtn(t)}</td></tr>`; };
   return `<div class="ofbd">
    <div class="mth"><div class="mtsc ${pctCls(cur&&cur.pct)}"><small>${now.toLocaleDateString('en-NZ',{month:'long'})} compliance</small><b>${cur&&cur.pct!=null?cur.pct+'%':'–'}</b><small>target ${MT_TARGET}% · ${cur?cur.done:0} of ${cur?cur.due:0} jobs done on time</small>
       <i class="mtbar"><i style="width:${cur&&cur.pct!=null?cur.pct:0}%"></i><u style="left:${MT_TARGET}%"></u></i></div>
      <div class="mthist">${hist.length?hist.map(h=>`<div><small>${h[0]}</small><b class="${pctCls(h[1])}">${h[1]}%</b></div>`).join(''):'<small>Monthly history builds up from here – scoring started '+dshort(MT_START)+'.</small>'}</div></div>
    <div style="display:flex;gap:8px;align-items:center;margin:8px 0"><b style="font-size:12px;color:#5b6b55">RECORDING AS</b>${signerSel('mtName')}<input id="mtOther" placeholder="Your name" maxlength="80" style="display:none;flex:1"></div>
-   ${linerCard()}
    <p class="note" style="margin:0 0 6px"><small class="mtlv">live</small> jobs are working and count toward the score. <small class="mtms">measured – not scored</small> jobs are tracked but left out of the score. <small class="mtph">placeholder</small> jobs are shown so you can see what's coming (“extract from DB” = the data will come straight from the farm database) – they aren't scored until they're set up properly. A daily job counts once the day is over, a weekly job once Sunday has passed, a monthly job at month end. Doing a job late in its day/week/month still counts; skipping it lowers the score.</p>
    ${['D','W','M','A','Y'].map(f=>`<table class="mtt"><tr><th>${MTF[f]}</th><th>${f==='Y'?'Status':'This '+(f==='D'?'day':f==='W'?'week':f==='M'?'month':'–')}</th><th>Last done</th><th>Month</th><th></th></tr>${(f==='Y'?MT.filter(t=>t[2]==='Y').sort((a,b)=>mtDues(a).find(d=>d>new Date())-mtDues(b).find(d=>d>new Date())):MT.filter(t=>t[2]===f)).map(row).join('')}</table>`).join('')}
    <p class="note">Every job is recorded on the "Management tasks log" tab of the GV1 Farm Management sheet (photos in the Farm task photos folder).</p></div>`;
 }
 // ---- Milking liners and test uploads (21 Dec 2026): both go to the farm database (gladvale-backend) through the Apps Script.
 // Liners last 2,500 milkings; the database works out the next change from the cows in milk on its grazing board.
-function linerCard(){ const L=ENV&&ENV.liners, life=(L&&L.linerLifeMilkings)||2500;
-  const st=!L?['','Liner tracking is loading…']:!L.ok?['',ESC(L.error||'Liner tracking is not available yet')]:L.status==='noChangeRecorded'?['wrn','No liner change recorded yet – record the last one below']:L.status==='noShedSize'?['','The dairy shed size is not set up for this farm yet']:L.status==='notMilking'?['','No cows in milk on the grazing board, so there is no date to work out']:L.status==='overdue'?['bad flash',`⚠ Liners were due ${dshort(L.nextDueOn)} – change them now`]:L.status==='dueSoon'?['wrn flasho',`Liners due ${dshort(L.nextDueOn)} – coming up soon`]:['ok',`Next liner change due ${dshort(L.nextDueOn)} ✓`];
-  const facts=L&&L.ok&&L.lastChangedOn?`Last changed ${dshort(L.lastChangedOn)}${L.lastChangedBy?' by '+ESC(L.lastChangedBy):''} · ${Math.round(L.milkingsSoFar||0).toLocaleString('en-NZ')} of ${life.toLocaleString('en-NZ')} milkings used${L.clusters?` · ${L.cowsMilkedToday} cows in milk through ${L.clusters} clusters, about ${L.milkingsPerDay} milkings a day each`:''}`:'';
-  return `<div style="margin:10px 0"><div class="ckh">Milking liners <small>(replace every ${life.toLocaleString('en-NZ')} milkings – worked out from the cows in milk on the grazing board)</small></div>
-   <div class="ckl ${st[0]}">${st[1]}</div>${facts?`<p class="note" style="margin:4px 0">${facts}</p>`:''}
-   <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:6px 0"><label class="field" style="margin:0">Date liners changed<input id="lnDate" type="date" value="${ymdL(new Date())}" max="${ymdL(new Date())}"></label><button class="btn" type="button" id="lnGo">Record liners changed</button></div></div>`; }
+function linerStatus(){ const L=ENV&&ENV.liners;
+  return !L?['','loading…']:!L.ok?['',ESC(L.error||'not available yet')]:L.status==='noChangeRecorded'?['wrn','no change recorded yet – record the last one']:L.status==='noShedSize'?['','shed size not set up yet']:L.status==='notMilking'?['','no cows in milk on the grazing board']:L.status==='overdue'?['bad',`overdue – was due ${dshort(L.nextDueOn)}`]:L.status==='dueSoon'?['wrn',`due ${dshort(L.nextDueOn)}`]:['ok',`✓ next due ${dshort(L.nextDueOn)}`]; }
+function linerFacts(){ const L=ENV&&ENV.liners; if(!L||!L.ok||!L.lastChangedOn) return ''; const life=L.linerLifeMilkings||2500;
+  return `<br><small class="mtms" style="background:none;padding:0">${Math.round(L.milkingsSoFar||0).toLocaleString('en-NZ')} of ${life.toLocaleString('en-NZ')} milkings used${L.lastChangedBy?' · last changed by '+ESC(L.lastChangedBy):''}${L.clusters?` · ${L.cowsMilkedToday} cows through ${L.clusters} clusters`:''}</small>`; }
 // Tests saved to the farm database's Compliance tabs (bucket rate tests, nutrient loading) through the Apps Script 'comprec' action.
 // Entered on the Effluent checklist tab: the bucket test calculator and the effluent load test box (moved there 21 Dec 2026).
 function dbTest(kind,name,date,fields,file){ const post=b=>fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b)}).then(x=>x.json());
@@ -3283,8 +3283,12 @@ function dbTest(kind,name,date,fields,file){ const post=b=>fetch(SUGGEST_URL,{me
   return shrinkPhoto(file).catch(()=>{ throw new Error('Could not read that photo'); }).then(send); }
 function linWire(root){
   const post=b=>fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b)}).then(x=>x.json());
-  const g=root.querySelector('#lnGo'); if(g) g.onclick=e=>{ e.stopPropagation(); const name=mtWho('tab'); if(!name) return; const date=root.querySelector('#lnDate').value; if(!date) return toast('Pick the date');
+  const save=date=>{ const name=mtWho('tab'); if(!name) return; if(!date||date>ymdL(new Date())) return toast('Pick a date that isn\u2019t in the future');
     toast('Saving…'); post({action:'liner',farm:META.name,name,date}).then(x=>{ if(!x.ok) return toast(x.error||'Could not save'); ENV.liners=x.liners; toast('Liner change recorded ✓'); officeRender(); }).catch(()=>toast('No connection – not saved')); };
+  const g=root.querySelector('[data-ln]'); if(g) g.onclick=e=>{ e.stopPropagation(); save(ymdL(new Date())); };
+  const d=root.querySelector('#lnDate'), o=root.querySelector('[data-lnd]');
+  if(o&&d){ o.onclick=e=>{ e.stopPropagation(); d.style.display='inline-block'; try{ d.showPicker(); }catch(err){ d.focus(); } };
+    d.onclick=e=>e.stopPropagation(); d.onchange=()=>{ if(d.value) save(d.value); }; }
 }
 // The Management tasks score for this month and the two before, sent at most hourly from a signed-in dashboard (21 Dec 2026),
 // so the farm consultant's report in the farm database can use it (section 7) – the score is only worked out here.
