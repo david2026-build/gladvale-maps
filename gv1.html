@@ -716,7 +716,7 @@ padding:8px 18px calc(18px + env(safe-area-inset-bottom));transform:translateY(1
 .sheet.open{transform:none}
 @media(min-width:760px){.sheet{left:12px;right:auto;width:380px;bottom:12px;border-radius:18px;max-height:calc(100vh - 90px)}.sheet.wide{width:min(860px,calc(100vw - 110px))}}
 .mbw{overflow-x:auto}
-.conbar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.conbar .conf{border:1px solid #c8c8c8;background:#fff;border-radius:16px;padding:5px 12px;font-size:13px;cursor:pointer}.conbar .conf.on{background:#2e7d32;border-color:#2e7d32;color:#fff}.conpg{color:#555;font-size:11px}
+.conbar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.conbar .conf{border:1px solid #c8c8c8;background:#fff;border-radius:16px;padding:5px 12px;font-size:13px;cursor:pointer}.conbar .conf.on{background:#2e7d32;border-color:#2e7d32;color:#fff}.conpg{color:#555;font-size:11px}.mbrep{cursor:pointer}.mbrep:hover{background:#f1f8e9}.mbrep-ed{color:#2e7d32;margin-left:4px;font-size:12px}
 .grab{width:40px;height:4px;border-radius:2px;background:#d4d4d4;margin:0 auto 10px}
 .sheet h2{margin:0;font-size:21px}
 .sub{color:var(--muted);font-size:13px;margin:2px 0 12px}
@@ -2084,6 +2084,24 @@ document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closes
           openSheet(`<h2>Done</h2><p>${x.on?E(x.name)+' will now get their job emails at '+E(x.email)+'.':'Emails for '+E(x.name)+' will come to you only.'}</p>`); })
         .catch(()=>{ toast('No connection'); b.disabled=false; }); }; })
     .catch(()=>openSheet('<h2>Contractor emails</h2><p>No connection. Try the link again.</p>')); },1500); })();
+document.addEventListener('click',e=>{ const td=e.target.closest&&e.target.closest('.mbrep'); if(!td) return; e.stopPropagation(); e.preventDefault();   // change the repairer straight from the board
+  const s=sgData.find(x=>x.id===td.dataset.rep); if(!s) return; const E=v=>String(v||'').replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
+  const ymd=v=>{ if(!v) return ''; const d=new Date(v); if(isNaN(d)) return ''; return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0'); };
+  let pin=''; try{ pin=localStorage.getItem('gvmap.pin')||''; }catch(x){}
+  openSheet(`<h2>Who is fixing it?</h2><div class="sub">${E(s.cat)}${s.paddock?' · Paddock '+E(s.paddock):''} · ${E(s.comment)}</div>
+    <label class="field">Repairer / contractor<input id="rpNew" list="conList" maxlength="80" value="${E(s.repairer)}" placeholder="e.g. Gladvale, Caldwell Building & Electrical, Mathieson Electrical"></label>
+    ${pin?'':'<label class="field">Manager PIN<input id="rpPin" type="password" inputmode="numeric" autocomplete="off"></label>'}
+    <div class="btns"><button class="btn alt" id="rpBack">Cancel</button><button class="btn" id="rpGo">Save</button></div>
+    <div class="sub" style="margin-top:8px">Choosing Caldwell or Mathieson emails them the job within 15 minutes (it comes to Dave only until he switches that contractor on).</div>`);
+  const inp=document.getElementById('rpNew'); inp.focus(); inp.select();
+  document.getElementById('rpBack').onclick=closeSheet;
+  const go=document.getElementById('rpGo'); go.onclick=()=>{ const rp=inp.value.trim(), p=pin||(document.getElementById('rpPin')||{}).value||''; if(!p.trim()) return toast('Please enter the manager PIN');
+    go.disabled=true; go.textContent='Saving…';
+    fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'update',pin:p.trim(),id:s.id,status:s.status||'New',response:s.notes||'',due:ymd(s.due),rating:s.rating||'',repairer:rp})}).then(r=>r.json())
+      .then(r=>{ if(!r.ok){ toast(r.error||'Could not save'); if(/PIN/.test(r.error||'')){ try{localStorage.removeItem('gvmap.pin');}catch(x){} } go.disabled=false; go.textContent='Save'; return; }
+        try{ localStorage.setItem('gvmap.pin',p.trim()); }catch(x){} s.repairer=rp; closeSheet(); toast(conOf(rp)?'Saved – '+conOf(rp)[1]+' will be emailed':'Repairer changed');
+        if(OFFICE&&OFTAB==='board') officeRender(); else conRedraw(); })
+      .catch(()=>{ toast('Could not save – check your signal'); go.disabled=false; go.textContent='Save'; }); }; }, true);
 document.body.insertAdjacentHTML('beforeend','<datalist id="conList"><option value="Caldwell Building & Electrical"><option value="Mathieson Electrical"><option value="Gladvale"></datalist>');
 const BOARD_URL = SHEET_URL + '#gid=5003';
 const RATE = {Critical:'Must be rectified ASAP', Major:'Must be rectified within 7 days', Minor:'Must be rectified by the agreed date'};
@@ -2095,7 +2113,7 @@ function boardHTML(big){ const esc=v=>String(v||'').replace(/[<>&"]/g,c=>({'<':'
   const cbar=`<div class="conbar np"><button class="conf ${CONF?'':'on'}" data-c="">All jobs (${all.length})</button>${CONS.map(c=>`<button class="conf ${CONF===c[0]?'on':''}" data-c="${c[0]}">${c[1]} (${all.filter(s=>(conOf(s.repairer)||[])[0]===c[0]).length})</button>`).join('')}</div>`;
   return `${cbar}<div class="mblg"><span style="font-weight:700;grid-column:1/-1;text-align:center">Rating Assessment</span>${Object.entries(RATE).map(([k,v])=>`<span class="mbr-${k}">${k}</span><span>${v}</span>`).join('')}</div>
   <div class="mbw"><table class="mb"><tr><th>Item</th><th>Reported by</th><th>Required Repair</th><th>Repairer</th><th>Repair Request Date</th><th>Rating</th><th>Agreed Date for Repair</th><th>Photo</th><th class="np">Close off</th></tr>
-  ${rows.length?rows.map(s=>`<tr data-id="${esc(s.id)}"><td>${esc(s.cat)}${s.paddock?' (paddock '+esc(s.paddock)+')':''}</td><td>${esc(s.name)}</td><td>${esc(s.comment)}${s.notes?'. Plan: '+esc(s.notes):''}</td><td>${esc(s.repairer)}${conOf(s.repairer)?`<br><small class="conpg">${esc(CONP[s.id]||'Not started')}</small>`:''}</td><td>${fmt(s.when)}</td><td class="mbr-${esc(s.rating)}">${esc(s.rating)}</td><td>${fmt(s.due)}</td><td>${s.photo&&/^[\w-]{20,}$/.test(s.photo)?(big?`<a href="https://drive.google.com/file/d/${s.photo}/view" target="_blank" rel="noopener" onclick="event.stopPropagation()"><img class="mbth" src="https://drive.google.com/thumbnail?id=${s.photo}&sz=w200" alt="Photo"></a>`:`<a href="https://drive.google.com/file/d/${s.photo}/view" target="_blank" rel="noopener" onclick="event.stopPropagation()">Photo</a>`):''}</td><td class="np"><button class="btn alt mbdone" data-id="${esc(s.id)}" style="padding:6px 10px;font-size:12px">Mark complete</button></td></tr>`).join(''):(CONF?'<tr><td colspan="9">No open jobs for this contractor</td></tr>':'<tr><td colspan="9">No open jobs</td></tr>')}</table></div>`; }
+  ${rows.length?rows.map(s=>`<tr data-id="${esc(s.id)}"><td>${esc(s.cat)}${s.paddock?' (paddock '+esc(s.paddock)+')':''}</td><td>${esc(s.name)}</td><td>${esc(s.comment)}${s.notes?'. Plan: '+esc(s.notes):''}</td><td class="mbrep" data-rep="${esc(s.id)}" title="Change who is fixing it">${esc(s.repairer)||'<span class="np" style="color:#888">Choose</span>'}<span class="np mbrep-ed">✎</span>${conOf(s.repairer)?`<br><small class="conpg">${esc(CONP[s.id]||'Not started')}</small>`:''}</td><td>${fmt(s.when)}</td><td class="mbr-${esc(s.rating)}">${esc(s.rating)}</td><td>${fmt(s.due)}</td><td>${s.photo&&/^[\w-]{20,}$/.test(s.photo)?(big?`<a href="https://drive.google.com/file/d/${s.photo}/view" target="_blank" rel="noopener" onclick="event.stopPropagation()"><img class="mbth" src="https://drive.google.com/thumbnail?id=${s.photo}&sz=w200" alt="Photo"></a>`:`<a href="https://drive.google.com/file/d/${s.photo}/view" target="_blank" rel="noopener" onclick="event.stopPropagation()">Photo</a>`):''}</td><td class="np"><button class="btn alt mbdone" data-id="${esc(s.id)}" style="padding:6px 10px;font-size:12px">Mark complete</button></td></tr>`).join(''):(CONF?'<tr><td colspan="9">No open jobs for this contractor</td></tr>':'<tr><td colspan="9">No open jobs</td></tr>')}</table></div>`; }
 document.getElementById('boardBtn').onclick=()=>{ clearSel();
   if(!window._mbFresh){ openSheet(`<h2>GV1 Maintenance Board</h2><div class="sub">Loading the latest jobs…</div>`);
     fetch(SUGGEST_URL+'?farm='+encodeURIComponent(META.name)).then(r=>r.json()).then(d=>{ sgData=d; sgDraw(); window._mbFresh=true; document.getElementById('boardBtn').click(); window._mbFresh=false; })
