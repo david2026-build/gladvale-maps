@@ -156,7 +156,7 @@ function cancel_(b) {
   let C = sh_('Cancelled');
   if (!C) { C = SpreadsheetApp.getActive().insertSheet('Cancelled', SpreadsheetApp.getActive().getNumSheets()); C.getRange(1, 1, 1, CANCEL_HEAD.length).setValues([CANCEL_HEAD]).setFontWeight('bold'); C.setFrozenRows(1); }
   const txt = x => typeof x === 'string' && /^[=+\-@]/.test(x) ? "'" + x : x;
-  const at = r[10] instanceof Date ? Utilities.formatDate(r[10], TZ, 'yyyy-MM-dd HH:mm') : String(r[10] || '');
+  const at = S.getRange(k + 1, 11).getDisplayValue();   // as shown on the sheet (its own time zone isn't NZ)
   C.getRange(C.getLastRow() + 1, 1, 1, CANCEL_HEAD.length).setValues([[r[0], "'" + date, r[2], r[3], r[4], r[5], r[6], txt(r[7]), r[8], id, "'" + at, r[14], "'" + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), txt(by), txt(why)]]);
   SpreadsheetApp.flush();
   if (k === 1) { S.getRange(2, 1, 1, 11).clearContent(); S.getRange(2, 15).clearContent(); }   // row 2 holds the column formulas (L, M, P) – empty it instead of deleting it
