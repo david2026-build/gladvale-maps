@@ -3182,7 +3182,7 @@ const MT=[  // id, task, freq D/W/M/A, how: photo | done | auto, tab (for auto),
  ['plant','Dairy shed plant check / test completed','Y','done',null,null,['07-01']],
  ['vet','Annual consult with the vet – plan for the new season','Y','done',null,null,['07-07']],
  ['rcinfo','Regional Council nitrogen information submitted','Y','done',null,null,['07-31']],
- ['effsample','Effluent samples collected for nutrient loading tests','Y','done',null,null,['08-01']],
+ ['effsample','Effluent load test – nutrient loading (Effluent checklist → load test)','Y','auto','ck',null,['08-01']],
  ['planrev','Environmental plan review – effluent, farm environment, winter grazing, freshwater & nutrient plans (review form)','Y','form',null,null,['08-01']]];
 // history before the office view existed (from the old Google Form "Environmental Policy Review Form (Responses)")
 const MT_SEED={planrev:'2026-07-25'};
@@ -3237,11 +3237,11 @@ function mtOutstanding(){ const now=new Date(), left=new Date(now.getFullYear(),
   return MT.filter(t=>t[2]!=='A'&&(t[2]!=='Y'||mtYear(t)[0]==='bad')&&mtLive(t)&&!MT_MEASURE.has(t[0])&&!(t[5]&&t[5].indexOf(now.getMonth()+1)<0)&&!mtNow(t)&&(t[2]!=='M'||left<=7)&&t[0]!=='effck'); }
 function mtBtn(t){
   if(t[0]==='bucket') return `${docLink('bucket','📄 Info ↗')} <button class="btn alt mtb" data-tab="ck">Bucket test</button>`;
+  if(t[0]==='effsample') return `${docLink('loading','📄 Info ↗')} <button class="btn alt mtb" data-tab="ck">Load test</button>`;
   if(t[3]==='auto') return t[0]==='effck'?`<button class="btn alt mtb" data-tab="ck">Checklist</button><button class="btn alt mtb" data-mtnr="1">Not run today</button>`
                                           :t[0]==='effboard'?`<button class="btn alt mtb" data-tab="eb">Effluent board</button><button class="btn alt mtb" data-mt="effboard" data-note="no shifts this week">No shifts this week</button>`:`<button class="btn alt mtb" data-tab="${t[4]}">${{ck:'Effluent checklist',eq:'Effluent quiz',et:'Training form',eb:'Effluent board',jb:'Jobs to do',ro:'Roster',cw:'Cultivation whiteboard'}[t[4]]||'Open'}</button>`;
   if(t[0]==='liners') return `<button class="btn mtb" data-ln="today">✓ Done</button><button class="btn alt mtb" data-lnd="1" title="Record a change on an earlier day">📅</button><input type="date" id="lnDate" max="${ymdL(new Date())}" style="display:none;width:auto;margin-left:3px">`;
   if(t[0]==='planrev') return `<button class="btn mtb" data-prf="1">📝 Review form</button>`;
-  if(t[0]==='effsample') return `${docLink('loading','📄 Info ↗')} <button class="btn alt mtb" data-tab="ck">Load test</button> <button class="btn mtb" data-mt="effsample" data-note="samples collected">✓ Samples collected</button>`;
   if(t[0]==='jobs') return `<button class="btn alt mtb" data-tab="jb">Jobs to do</button><label class="btn alt mtb" title="Photo of your own jobs list instead">📷<input type="file" accept="image/*" capture="environment" data-mtph="jobs" hidden></label>`;
   if(t[0]==='roster') return `<button class="btn alt mtb" data-tab="ro">Roster</button><label class="btn alt mtb" title="Photo of your own roster instead">📷<input type="file" accept="image/*" capture="environment" data-mtph="roster" hidden></label>`;
   if(t[0].startsWith('ph_')) return `<label class="btn mtb">📷 Photo<input type="file" accept="image/*" capture="environment" data-mtph="${t[0]}" hidden></label><button class="btn alt mtb" data-tab="eb">Effluent board</button>`;
@@ -3526,22 +3526,24 @@ function officeChecklistMain(){
      <label class="field">Photo of the test <small>(optional)</small><input id="bkPh" type="file" accept="image/*"></label>
      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font-size:12px;color:#5b6b55">TESTED BY</b>${signerSel('bkName',true)}<button class="btn" id="bkUse" type="button" disabled>Save bucket test &amp; use this rate</button></div>
      <p class="note" style="margin:4px 0 0">Saving also records the test in the farm database (Compliance → Bucket rate tests).</p></details>
+   ${(()=>{ const t=MT.find(x=>x[0]==='effsample'), s=t?mtYear(t):['','']; return `<div class="ckl ${s[0]==='ok'?'ok':s[0]==='wrn'?'wrn':'bad'}" style="margin:6px 0">Load test: ${s[1]}</div>`; })()}
+   <details class="bkt" id="ltBox"${(()=>{ const t=MT.find(x=>x[0]==='effsample'); return t&&mtYear(t)[0]!=='ok'?' open':''; })()}><summary>🧪 Save a load test</summary>
+     <p class="note">Once the lab results are back, save the lab sheet here. ${docLink('loading','📄 Load test information ↗')}</p>
+     <div class="bkg"><label>Date the samples were taken<input id="ltDate" type="date" value="${ymdL(new Date())}" max="${ymdL(new Date())}"></label>
+       <label>Lab sheet – photo or PDF<input id="ltFile" type="file" accept="image/*,application/pdf"></label>
+       <label style="grid-column:1/-1">Notes <small>(optional)</small><textarea id="ltNotes" rows="2" maxlength="2000"></textarea></label></div>
+     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font-size:12px;color:#5b6b55">TESTED BY</b>${signerSel('ltName',true)}<button class="btn" id="ltGo" type="button">Save load test</button></div>
+     <p class="note" style="margin:4px 0 0">Saving also records the test in the farm database (Compliance → Nutrient loading).</p></details>
    <table class="calc">${CALC_F.map(([l,k,lab,u,f])=>`<tr class="${k?'':'out'}"><td class="cl">${l}</td><td>${lab}${f?`<small>${f}</small>`:''}</td><td>${k?`<input name="c_${k}" type="number" inputmode="decimal" step="any" value="${ESC(cal[k]??(k==='rate'?4.5:k==='lines'?3:''))}" placeholder="${k==='podrate'?'= A':''}">`:`<b data-calc="${l}">${fmt(cv[l])}</b>`}</td><td class="cu">${u}</td></tr>`).join('')}</table>
-   <button class="btn alt" id="ckSave" type="button" style="width:100%;margin:8px 0 4px">Save system details only</button></form>
-  <form id="ltF" class="ckf" autocomplete="off"><div class="ckh">🧪 Effluent load test <small>(nutrient loading – compliance calendar)</small></div>
-   <p class="note">Once the lab results are back, save the lab sheet here. It goes to the farm database (Compliance → Nutrient loading) and ticks “Effluent samples collected” on Management tasks. ${docLink('loading','📄 Info ↗')}</p>
-   <label class="field">Date the samples were taken<input name="date" type="date" value="${ymdL(new Date())}" max="${ymdL(new Date())}" required></label>
-   <label class="field">Lab sheet – photo or PDF<input name="file" type="file" accept="image/*,application/pdf" required></label>
-   <label class="field">Notes<textarea name="notes" rows="2" maxlength="2000"></textarea></label>
-   <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font-size:12px;color:#5b6b55">TESTED BY</b>${signerSel('ltName',true)}<button class="btn" id="ltGo" type="submit">Save load test</button></div></form>`;
+   <button class="btn alt" id="ckSave" type="button" style="width:100%;margin:8px 0 4px">Save system details only</button></form>`;
 }
-function ltWire(){ const f=document.getElementById('ltF'); if(!f) return; f.addEventListener('input',()=>{ window._ckDirty=true; });
-  f.onsubmit=e=>{ e.preventDefault(); const name=signerName('ltName',''); if(!name||name==='__other') return toast('Choose who did the test');
-    const file=f.file.files[0]; if(!file) return toast('Add the lab sheet'); const b=document.getElementById('ltGo'), date=f.date.value, notes=f.notes.value.trim();
+function ltWire(){ const b=document.getElementById('ltGo'); if(!b) return; const v=id=>document.getElementById(id);
+  b.onclick=e=>{ e.preventDefault(); const name=signerName('ltName',''); if(!name||name==='__other') return toast('Choose who did the test');
+    const file=v('ltFile').files[0]; if(!file) return toast('Add the lab sheet'); const date=v('ltDate').value, notes=v('ltNotes').value.trim(); if(!date) return toast('Pick the date the samples were taken');
     b.disabled=true; b.textContent='Saving…';
     dbTest('NutrientLoading',name,date,notes?{notes}:{},file).then(x=>{ if(!x.ok) throw new Error(x.error||'Could not save');
-      return fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'task',farm:META.name,id:'effsample',tname:'Effluent samples collected for nutrient loading tests',name,note:`load test lab sheet saved (samples ${date})`})}).then(y=>y.json()); })
-     .then(y=>{ if(y&&y.tasks&&ENV) ENV.tasks=y.tasks; toast('Effluent load test saved ✓'); window._ckDirty=false; officeRender(); })
+      return fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'task',farm:META.name,id:'effsample',tname:'Effluent load test – nutrient loading',name,note:`load test lab sheet saved (samples ${date})`})}).then(y=>y.json()); })
+     .then(y=>{ if(y&&y.tasks&&ENV) ENV.tasks=y.tasks; toast('Effluent load test saved ✓'); officeRender(); })
      .catch(err=>{ b.disabled=false; b.textContent='Save load test'; toast(err&&err.message||'No connection – not saved'); }); }; }
 function ckWire(){
   ltWire();
