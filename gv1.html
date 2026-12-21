@@ -2301,7 +2301,7 @@ function effTrainSection(){
    <div class="btns"><button class="btn" id="etQuiz">✅ Effluent quiz</button><button class="btn" id="etTrain">📝 Effluent training form</button></div>
    <table class="etab"><tr><th>Staff member</th><th>Training form (yearly)</th><th>Next training form</th><th>Quiz (${mon})</th><th>Status</th><th></th></tr>${rows||'<tr><td colspan="6">No training records yet</td></tr>'}</table>
    <div id="etRm" class="etrmbox" style="display:none"></div>${rmd?`<small style="color:#888;display:block;margin:2px 0 4px">Removed from the list: ${rmd}</small>`:''}
-   <small style="color:#888">Compliant = training form done for the year to 31 July (last year's still counts until this 31 July) and the quiz passed this month or last month (until this month ends). Earlier Google Form results aren't included. Next training form = during the next season (1 Aug – 31 Jul) after the last one. Staff who leave can be removed by the contract milker or Dave with their code; a new training form puts them back. Use first and last names on the forms and checklist.</small></div>`; }
+   <small style="color:#888">Compliant = training form done for the year to 31 July (last year's still counts until this 31 July) and the quiz passed this month or last month (until this month ends). Earlier Google Form results aren't included. Next training form = during the next season (1 Aug – 31 Jul) after the last one. Staff who leave can be removed by the contract milker or Dave with their passcode; a new training form puts them back. Use first and last names on the forms and checklist.</small></div>`; }
 function effFormHTML(){
   const ppl=(window._ppl||[]).map(p=>p.name), opt=n=>`<option>${ESC(n)}</option>`, today=ymdL(new Date());
   const who=(id,lab)=>`<label class="field">${lab}<input name="${id}" list="etPpl" required autocomplete="off" placeholder="First and last name"></label>`;
@@ -2334,12 +2334,12 @@ function effRmOpen(panel,name){ const box=panel.querySelector('#etRm'); if(!box)
   const draw=()=>{ const ms=(window._ppl||[]).filter(p=>/milker|director/i.test(p.role||''));
     box.innerHTML=`<b>Remove ${ESC(name)} from the ${ESC(META.name)} effluent staff list?</b><div style="color:#555;margin:2px 0 6px">For staff who have left. Only the contract milker or Dave can do this. ${ESC(name)} won't be able to run the effluent system until they complete a new training form.</div>
       <label class="field">Removed by<select id="etRmBy">${ms.length?ms.map(p=>`<option value="${ESC(p.name)}">${ESC(p.name)} (${ESC(String(p.role||'').toLowerCase())})</option>`).join(''):'<option value="">No contract milker found on the Contact Us page</option>'}</select></label>
-      <label class="field">Their code<input id="etRmPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8"></label>
+      <label class="field">Passcode<input id="etRmPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8"></label>
       <label class="field">Reason for removing (required)<input id="etRmWhy" maxlength="200" placeholder="e.g. left the farm on 20 Dec"></label>
       <div class="btns"><button class="btn" id="etRmGo" type="button" style="background:#c62828">Remove ${ESC(name)}</button><button class="btn alt" id="etRmNo" type="button">Cancel</button></div>`;
     box.style.display='block'; box.scrollIntoView({block:'nearest'});
     box.querySelector('#etRmNo').onclick=()=>{ box.style.display='none'; box.innerHTML=''; };
-    box.querySelector('#etRmGo').onclick=()=>{ const by=box.querySelector('#etRmBy').value, pin=box.querySelector('#etRmPin').value.trim(); if(!by) return toast('No contract milker found'); if(!pin) return toast('Enter the code'); if(!box.querySelector('#etRmWhy').value.trim()) return toast('Please give the reason for removing '+name);
+    box.querySelector('#etRmGo').onclick=()=>{ const by=box.querySelector('#etRmBy').value, pin=box.querySelector('#etRmPin').value.trim(); if(!by) return toast('No contract milker found'); if(!pin) return toast('Enter the passcode'); if(!box.querySelector('#etRmWhy').value.trim()) return toast('Please give the reason for removing '+name);
       const g=box.querySelector('#etRmGo'); g.disabled=true; g.textContent='Removing…';
       fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'effremove',farm:META.name,person:name,by,pin,reason:box.querySelector('#etRmWhy').value.trim()})}).then(r=>r.json()).then(r=>{
         if(!r.ok){ g.disabled=false; g.textContent='Remove '+name; return toast(r.error||'Could not remove'); }
