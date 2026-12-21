@@ -716,6 +716,7 @@ padding:8px 18px calc(18px + env(safe-area-inset-bottom));transform:translateY(1
 .sheet.open{transform:none}
 @media(min-width:760px){.sheet{left:12px;right:auto;width:380px;bottom:12px;border-radius:18px;max-height:calc(100vh - 90px)}.sheet.wide{width:min(860px,calc(100vw - 110px))}}
 .mbw{overflow-x:auto}
+.conbar{display:flex;flex-wrap:wrap;gap:6px;margin:0 0 8px}.conbar .conf{border:1px solid #c8c8c8;background:#fff;border-radius:16px;padding:5px 12px;font-size:13px;cursor:pointer}.conbar .conf.on{background:#2e7d32;border-color:#2e7d32;color:#fff}.conpg{color:#555;font-size:11px}
 .grab{width:40px;height:4px;border-radius:2px;background:#d4d4d4;margin:0 auto 10px}
 .sheet h2{margin:0;font-size:21px}
 .sub{color:var(--muted);font-size:13px;margin:2px 0 12px}
@@ -2026,9 +2027,9 @@ function sgShow(s){
      <label>Response – what we will do<textarea id="mgR" rows="3" maxlength="2000">${esc(s.notes)}</textarea></label>
      <label>Agreed date for repair<input id="mgD" type="date" value="${ymd(s.due)}"></label>
      <label>Rating<select id="mgRt"><option value="">— not rated —</option>${Object.keys(RATE).map(x=>`<option ${x===s.rating?'selected':''}>${x}</option>`).join('')}</select></label>
-     <label>Repairer / contractor<input id="mgRp" maxlength="80" value="${esc(s.repairer)}"></label>
+     <label>Repairer / contractor<input id="mgRp" list="conList" maxlength="80" value="${esc(s.repairer)}"></label>
      <div class="btns"><button class="btn" id="mgSave">Save</button><button class="btn alt" id="mgLock">Lock</button></div>
-     <p class="note" style="margin-top:6px">Rejected removes it from the map and files it on the Rejected tab.</p></div>`
+     <p class="note" style="margin-top:6px">Rejected removes it from the map and files it on the Rejected tab. Choose Caldwell Building &amp; Electrical or Mathieson Electrical as the repairer to email them the job within 15 minutes (it comes to Dave only until he switches that contractor on).</p></div>`
    : `<div class="btns"><button class="btn alt" id="mgOpen">Manage (Dave)</button><a class="btn alt" href="${SHEET_URL}" target="_blank" rel="noopener">Suggestions sheet</a></div>
       <div id="mgPin" style="display:none;margin-top:10px"><label>Manager PIN<input id="mgP" type="password" inputmode="numeric" autocomplete="off"></label><div class="btns"><button class="btn" id="mgGo">Unlock</button></div></div>`;
   openSheet(`<h2>${esc(s.cat)||'Suggestion'}</h2><div class="sub"><span class="badge" style="background:${SG_COL[s.status]||SG_COL.New}">${esc(s.status||'New')}</span> ${s.paddock?'· Paddock '+esc(s.paddock):''} · ${esc(s.name)} · ${when}</div>
@@ -2036,6 +2037,12 @@ function sgShow(s){
    <div style="grid-column:1/-1">Response / plan<b style="font-weight:500">${esc(s.notes)||'— not yet —'}</b></div>
    <div>Agreed date<b>${s.due?esc(fmt(s.due)):'—'}</b></div>${s.doneby?`<div style="grid-column:1/-1">Completed by<b style="font-weight:500">${esc(s.doneby)}</b></div>`:''}<div>Rating<b class="mbr-${esc(s.rating)}" style="padding:0 4px">${esc(s.rating)||'—'}</b></div><div>Repairer<b>${esc(s.repairer)||'—'}</b></div><div>Ref<b style="font-size:12px">${esc(s.id)}</b></div></div>
    ${(s.status==='New'||s.status==='Actioned'||s.status==='Deferred')?`<div class="btns"><button class="btn" id="sgDone">Mark as completed</button></div>`:''}${s.photo&&/^[\w-]{20,}$/.test(s.photo)?`<a href="https://drive.google.com/file/d/${s.photo}/view" target="_blank" rel="noopener"><img class="sgphoto" src="https://drive.google.com/thumbnail?id=${s.photo}&sz=w1000" alt="Photo"></a>`:''}${mg}`);
+  const cj=conOf(s.repairer); if(cj&&(s.status==='New'||s.status==='Actioned')){ const kv=document.querySelector('#sheet .kv')||document.querySelector('.kv');
+    if(kv) kv.insertAdjacentHTML('afterend',`<label class="field">${cj[1]} progress<select id="conPg">${CON_PROG.map(x=>`<option ${x===(CONP[s.id]||'Not started')?'selected':''}>${x}</option>`).join('')}</select></label>`);
+    const pg=document.getElementById('conPg'); if(pg) pg.onchange=()=>{ if(!STAFF||!STAFF.tok){ toast('Sign in as staff to change progress'); pg.value=CONP[s.id]||'Not started'; return; }
+      fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'con',op:'prog',id:s.id,prog:pg.value})}).then(r=>r.json())
+        .then(r=>{ if(!r.ok){ toast(r.error||'Could not save'); pg.value=CONP[s.id]||'Not started'; return; } CONP=r.prog||CONP; toast('Progress saved'); if(OFFICE&&OFTAB==='board') officeRender(); })
+        .catch(()=>{ toast('No connection'); pg.value=CONP[s.id]||'Not started'; }); }; }
   const dn=document.getElementById('sgDone'); if(dn) dn.onclick=()=>sgComplete(s);
   const post = body => fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(body)}).then(r=>r.json());
   const o=document.getElementById('mgOpen'); if(o) o.onclick=()=>{ document.getElementById('mgPin').style.display='block'; document.getElementById('mgP').focus(); };
@@ -2053,21 +2060,34 @@ function sgShow(s){
       else { sgDraw(); sgShow(s); toast('Saved'); } })
     .catch(()=>{ toast('Could not save – check your signal'); sv.disabled=false; sv.textContent='Save'; }); };
 }
+// ---- Contractors on the infrastructure board: a job is theirs when its Repairer names them. The server emails them
+// (to Dave only until he switches each contractor on from the link in those emails) and sends a Friday summary.
+const CONS=[['caldwell','Caldwell Building & Electrical',/caldwell/i],['mathieson','Mathieson Electrical',/mathi?eson/i]];
+const CON_PROG=['Not started','In progress','Waiting: parts','Waiting: access','Waiting: weather','Booked: other clients','Done'];
+let CONF='', CONP={}, conAt=0;
+function conOf(r){ return CONS.find(c=>c[2].test(String(r||'')))||null; }
+function conLoad(force){ if(!force&&Date.now()-conAt<300000) return; conAt=Date.now();
+  fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'con'})}).then(r=>r.json())
+    .then(r=>{ if(!r.ok) return; CONP=r.prog||{}; if(OFFICE&&OFTAB==='board') officeRender(); else conRedraw(); }).catch(()=>{}); }
+function conRedraw(){ if(document.getElementById('mbPrint')){ window._mbFresh=true; document.getElementById('boardBtn').click(); window._mbFresh=false; } }
+document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('.conf'); if(!b) return; CONF=b.dataset.c||''; if(OFFICE&&OFTAB==='board') officeRender(); else conRedraw(); });
+document.body.insertAdjacentHTML('beforeend','<datalist id="conList"><option value="Caldwell Building & Electrical"><option value="Mathieson Electrical"><option value="Gladvale"></datalist>');
 const BOARD_URL = SHEET_URL + '#gid=5003';
 const RATE = {Critical:'Must be rectified ASAP', Major:'Must be rectified within 7 days', Minor:'Must be rectified by the agreed date'};
 function boardRows(){ const rk=r=>({Critical:0,Major:1,Minor:2})[r] ?? 3;
   return sgData.filter(s=>(s.status==='New'||s.status==='Actioned')&&s.shape!=='machine').sort((a,b)=>rk(a.rating)-rk(b.rating) || new Date(a.when)-new Date(b.when)); }
 function boardHTML(big){ const esc=v=>String(v||'').replace(/[<>&"]/g,c=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[c]));
   const fmt=v=>{ if(!v) return ''; const d=new Date(v); return isNaN(d)?esc(v):d.toLocaleDateString('en-NZ',{day:'numeric',month:'short',year:'numeric'}); };
-  const rows=boardRows();
-  return `<div class="mblg"><span style="font-weight:700;grid-column:1/-1;text-align:center">Rating Assessment</span>${Object.entries(RATE).map(([k,v])=>`<span class="mbr-${k}">${k}</span><span>${v}</span>`).join('')}</div>
+  const all=boardRows(), rows=CONF?all.filter(s=>(conOf(s.repairer)||[])[0]===CONF):all;
+  const cbar=`<div class="conbar np"><button class="conf ${CONF?'':'on'}" data-c="">All jobs (${all.length})</button>${CONS.map(c=>`<button class="conf ${CONF===c[0]?'on':''}" data-c="${c[0]}">${c[1]} (${all.filter(s=>(conOf(s.repairer)||[])[0]===c[0]).length})</button>`).join('')}</div>`;
+  return `${cbar}<div class="mblg"><span style="font-weight:700;grid-column:1/-1;text-align:center">Rating Assessment</span>${Object.entries(RATE).map(([k,v])=>`<span class="mbr-${k}">${k}</span><span>${v}</span>`).join('')}</div>
   <div class="mbw"><table class="mb"><tr><th>Item</th><th>Reported by</th><th>Required Repair</th><th>Repairer</th><th>Repair Request Date</th><th>Rating</th><th>Agreed Date for Repair</th><th>Photo</th><th class="np">Close off</th></tr>
-  ${rows.length?rows.map(s=>`<tr data-id="${esc(s.id)}"><td>${esc(s.cat)}${s.paddock?' (paddock '+esc(s.paddock)+')':''}</td><td>${esc(s.name)}</td><td>${esc(s.comment)}${s.notes?'. Plan: '+esc(s.notes):''}</td><td>${esc(s.repairer)}</td><td>${fmt(s.when)}</td><td class="mbr-${esc(s.rating)}">${esc(s.rating)}</td><td>${fmt(s.due)}</td><td>${s.photo&&/^[\w-]{20,}$/.test(s.photo)?(big?`<a href="https://drive.google.com/file/d/${s.photo}/view" target="_blank" rel="noopener" onclick="event.stopPropagation()"><img class="mbth" src="https://drive.google.com/thumbnail?id=${s.photo}&sz=w200" alt="Photo"></a>`:`<a href="https://drive.google.com/file/d/${s.photo}/view" target="_blank" rel="noopener" onclick="event.stopPropagation()">Photo</a>`):''}</td><td class="np"><button class="btn alt mbdone" data-id="${esc(s.id)}" style="padding:6px 10px;font-size:12px">Mark complete</button></td></tr>`).join(''):'<tr><td colspan="9">No open jobs</td></tr>'}</table></div>`; }
+  ${rows.length?rows.map(s=>`<tr data-id="${esc(s.id)}"><td>${esc(s.cat)}${s.paddock?' (paddock '+esc(s.paddock)+')':''}</td><td>${esc(s.name)}</td><td>${esc(s.comment)}${s.notes?'. Plan: '+esc(s.notes):''}</td><td>${esc(s.repairer)}${conOf(s.repairer)?`<br><small class="conpg">${esc(CONP[s.id]||'Not started')}</small>`:''}</td><td>${fmt(s.when)}</td><td class="mbr-${esc(s.rating)}">${esc(s.rating)}</td><td>${fmt(s.due)}</td><td>${s.photo&&/^[\w-]{20,}$/.test(s.photo)?(big?`<a href="https://drive.google.com/file/d/${s.photo}/view" target="_blank" rel="noopener" onclick="event.stopPropagation()"><img class="mbth" src="https://drive.google.com/thumbnail?id=${s.photo}&sz=w200" alt="Photo"></a>`:`<a href="https://drive.google.com/file/d/${s.photo}/view" target="_blank" rel="noopener" onclick="event.stopPropagation()">Photo</a>`):''}</td><td class="np"><button class="btn alt mbdone" data-id="${esc(s.id)}" style="padding:6px 10px;font-size:12px">Mark complete</button></td></tr>`).join(''):(CONF?'<tr><td colspan="9">No open jobs for this contractor</td></tr>':'<tr><td colspan="9">No open jobs</td></tr>')}</table></div>`; }
 document.getElementById('boardBtn').onclick=()=>{ clearSel();
   if(!window._mbFresh){ openSheet(`<h2>GV1 Maintenance Board</h2><div class="sub">Loading the latest jobs…</div>`);
     fetch(SUGGEST_URL+'?farm='+encodeURIComponent(META.name)).then(r=>r.json()).then(d=>{ sgData=d; sgDraw(); window._mbFresh=true; document.getElementById('boardBtn').click(); window._mbFresh=false; })
       .catch(()=>{ window._mbFresh=true; document.getElementById('boardBtn').click(); window._mbFresh=false; toast('No connection – showing the last jobs loaded'); });
-    return; } let pin=''; try{ pin=localStorage.getItem('gvmap.pin')||''; }catch(e){}
+    return; } let pin=''; try{ pin=localStorage.getItem('gvmap.pin')||''; }catch(e){} conLoad();
   openSheet(`<h2>GV1 Maintenance Board</h2><div class="sub">Open tasks and hazards reported on the map (New and Actioned), most urgent first. Tap a row to see it on the map, or Mark complete once the job is finished.</div>${boardHTML()}
    <div class="note" id="mbNotify" style="margin-top:10px">Task emails to the contract milker &amp; workshop: <b>checking…</b></div>
    <div class="btns" style="margin-top:12px"><button class="btn" id="mbPrint">Print</button><a class="btn alt" href="${BOARD_URL}" target="_blank" rel="noopener">Open in Google Sheets</a></div>`);
@@ -3810,6 +3830,7 @@ function officeRender(){
   if(OFTAB==='ei') effIssueWire(panel);
   if(OFTAB==='et'||OFTAB==='eq'){ effWire(panel); if(!window._ppl) loadPeople(()=>{ if((OFTAB==='et'||OFTAB==='eq')&&!window._etDirty) officeRender(); }); }
   if(OFTAB==='cam') camWire(panel);
+  if(OFTAB==='board') conLoad();
   if(OFTAB==='veh'){ eqWire(panel); if(!window._ppl) loadPeople(()=>{}); }
   if(OFTAB==='pf') pfWire(panel);
   if(OFTAB==='ro'||OFTAB==='jb'){ if(!window._ppl) loadPeople(()=>{ if(STAFFG.includes(OFTAB)) officeRender(); }); if(!ROSTER) roLoad(); }
@@ -4373,7 +4394,7 @@ function sgForm(){
     <label class="field">Your name<input id="sgName" value="${nm.replace(/"/g,'')}" autocomplete="name"></label>
     <label class="field">Job or hazard type<select id="sgCat">${SG_CATS.map(x=>`<option>${x}</option>`).join('')}</select></label>
     <label class="field">Rating<select id="sgRate"><option value="">— choose —</option><option value="Critical">Critical – must be fixed ASAP</option><option value="Major">Major – fix within 7 days</option><option value="Minor">Minor – fix by the agreed date</option></select></label>
-    <label class="field">Repairer / contractor (optional)<input id="sgRep" maxlength="80" placeholder="e.g. Gladvale, or contract milker"></label>
+    <label class="field">Repairer / contractor (optional)<input id="sgRep" list="conList" maxlength="80" placeholder="e.g. Gladvale, Caldwell Building & Electrical, Mathieson Electrical"></label>
     <label class="field">Agreed date for repair (optional)<input id="sgDue" type="date"></label>
     <label class="field">Photo (optional)<input id="sgPhoto" type="file" accept="image/*"></label><img id="sgPrev" class="sgphoto" style="display:none;max-height:160px" alt=""><label style="display:none"></label>
     <label class="field">Task to be completed<textarea id="sgText" placeholder="e.g. Fill in the trench beside the tanker track"></textarea></label>
