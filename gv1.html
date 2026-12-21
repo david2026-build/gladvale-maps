@@ -3260,9 +3260,40 @@ function officeTasks(){
       <i class="mtbar"><i style="width:${cur&&cur.pct!=null?cur.pct:0}%"></i><u style="left:${MT_TARGET}%"></u></i></div>
      <div class="mthist">${hist.length?hist.map(h=>`<div><small>${h[0]}</small><b class="${pctCls(h[1])}">${h[1]}%</b></div>`).join(''):'<small>Monthly history builds up from here – scoring started '+dshort(MT_START)+'.</small>'}</div></div>
    <div style="display:flex;gap:8px;align-items:center;margin:8px 0"><b style="font-size:12px;color:#5b6b55">RECORDING AS</b>${signerSel('mtName')}<input id="mtOther" placeholder="Your name" maxlength="80" style="display:none;flex:1"></div>
+   ${linerCard()}${testUploads()}
    <p class="note" style="margin:0 0 6px"><small class="mtlv">live</small> jobs are working and count toward the score. <small class="mtms">measured – not scored</small> jobs are tracked but left out of the score. <small class="mtph">placeholder</small> jobs are shown so you can see what's coming (“extract from DB” = the data will come straight from the farm database) – they aren't scored until they're set up properly. A daily job counts once the day is over, a weekly job once Sunday has passed, a monthly job at month end. Doing a job late in its day/week/month still counts; skipping it lowers the score.</p>
    ${['D','W','M','A','Y'].map(f=>`<table class="mtt"><tr><th>${MTF[f]}</th><th>${f==='Y'?'Status':'This '+(f==='D'?'day':f==='W'?'week':f==='M'?'month':'–')}</th><th>Last done</th><th>Month</th><th></th></tr>${(f==='Y'?MT.filter(t=>t[2]==='Y').sort((a,b)=>mtDues(a).find(d=>d>new Date())-mtDues(b).find(d=>d>new Date())):MT.filter(t=>t[2]===f)).map(row).join('')}</table>`).join('')}
    <p class="note">Every job is recorded on the "Management tasks log" tab of the GV1 Farm Management sheet (photos in the Farm task photos folder).</p></div>`;
+}
+// ---- Milking liners and test uploads (21 Dec 2026): both go to the farm database (gladvale-backend) through the Apps Script.
+// Liners last 2,500 milkings; the database works out the next change from the cows in milk on its grazing board.
+function linerCard(){ const L=ENV&&ENV.liners, life=(L&&L.linerLifeMilkings)||2500;
+  const st=!L?['','Liner tracking is loading…']:!L.ok?['',ESC(L.error||'Liner tracking is not available yet')]:L.status==='noChangeRecorded'?['wrn','No liner change recorded yet – record the last one below']:L.status==='noShedSize'?['','The dairy shed size is not set up for this farm yet']:L.status==='notMilking'?['','No cows in milk on the grazing board, so there is no date to work out']:L.status==='overdue'?['bad flash',`⚠ Liners were due ${dshort(L.nextDueOn)} – change them now`]:L.status==='dueSoon'?['wrn flasho',`Liners due ${dshort(L.nextDueOn)} – coming up soon`]:['ok',`Next liner change due ${dshort(L.nextDueOn)} ✓`];
+  const facts=L&&L.ok&&L.lastChangedOn?`Last changed ${dshort(L.lastChangedOn)}${L.lastChangedBy?' by '+ESC(L.lastChangedBy):''} · ${Math.round(L.milkingsSoFar||0).toLocaleString('en-NZ')} of ${life.toLocaleString('en-NZ')} milkings used${L.clusters?` · ${L.cowsMilkedToday} cows in milk through ${L.clusters} clusters, about ${L.milkingsPerDay} milkings a day each`:''}`:'';
+  return `<div style="margin:10px 0"><div class="ckh">Milking liners <small>(replace every ${life.toLocaleString('en-NZ')} milkings – worked out from the cows in milk on the grazing board)</small></div>
+   <div class="ckl ${st[0]}">${st[1]}</div>${facts?`<p class="note" style="margin:4px 0">${facts}</p>`:''}
+   <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:6px 0"><label class="field" style="margin:0">Date liners changed<input id="lnDate" type="date" value="${ymdL(new Date())}" max="${ymdL(new Date())}"></label><button class="btn" type="button" id="lnGo">Record liners changed</button></div></div>`; }
+const TESTS=[['BucketTest','Bucket rate test',[['depthMm','Application depth (mm)','n',1],['rateMmHr','Application rate (mm/hr)','n',1],['withinConsent','Within consent limits?','yn',1],['notes','Notes','t',0]],'Photo of the test (optional)','image/*'],
+  ['NutrientLoading','Effluent load test',[['notes','Notes','t',0]],'Lab sheet – photo or PDF','image/*,application/pdf']];
+function testUploads(){ const today=ymdL(new Date());
+  return `<div class="ckh">Upload a test <small>(saved to the farm database's Compliance tabs)</small></div><div style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-bottom:10px">${TESTS.map(([k,lab,fs,fl,acc])=>`<form class="ckf" data-ts="${k}" autocomplete="off"><b>${lab}</b>
+   <label class="field">Date<input name="date" type="date" value="${today}" max="${today}" required></label>
+   ${fs.map(([fk,lb,t,req])=>t==='yn'?`<label class="field">${lb}<select name="${fk}" ${req?'required':''}><option value="">–</option><option>Yes</option><option>No</option></select></label>`:t==='n'?`<label class="field">${lb}<input name="${fk}" type="number" step="any" min="0" inputmode="decimal" ${req?'required':''}></label>`:`<label class="field">${lb}<textarea name="${fk}" rows="2" maxlength="2000"></textarea></label>`).join('')}
+   <label class="field">${fl}<input name="file" type="file" accept="${acc}" ${k==='NutrientLoading'?'required':''}></label>
+   <button class="btn" type="submit">Save ${lab.toLowerCase()}</button></form>`).join('')}</div>`; }
+function linWire(root){
+  const post=b=>fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b)}).then(x=>x.json());
+  const g=root.querySelector('#lnGo'); if(g) g.onclick=e=>{ e.stopPropagation(); const name=mtWho('tab'); if(!name) return; const date=root.querySelector('#lnDate').value; if(!date) return toast('Pick the date');
+    toast('Saving…'); post({action:'liner',farm:META.name,name,date}).then(x=>{ if(!x.ok) return toast(x.error||'Could not save'); ENV.liners=x.liners; toast('Liner change recorded ✓'); officeRender(); }).catch(()=>toast('No connection – not saved')); };
+  root.querySelectorAll('form[data-ts]').forEach(f=>f.oninput=()=>{ window._tsDirty=true; });   // the 10-minute refresh leaves a half-filled test alone
+  root.querySelectorAll('form[data-ts]').forEach(f=>f.onsubmit=e=>{ e.preventDefault(); const name=mtWho('tab'); if(!name) return;
+    const k=f.dataset.ts, t=TESTS.find(x=>x[0]===k), fd=new FormData(f), fields={}; t[2].forEach(([fk])=>{ const v=String(fd.get(fk)||'').trim(); if(v) fields[fk]=v; });
+    const file=f.querySelector('input[type=file]').files[0], btn=f.querySelector('button[type=submit]');
+    const send=data=>{ btn.disabled=true; toast(data?'Uploading…':'Saving…'); post({action:'comprec',farm:META.name,kind:k,name,date:fd.get('date'),fields,file:data||''})
+      .then(x=>{ btn.disabled=false; if(!x.ok) return toast(x.error||'Could not save'); toast(t[1]+' saved ✓'); f.reset(); window._tsDirty=false; }).catch(()=>{ btn.disabled=false; toast('No connection – not saved'); }); };
+    if(!file) return send('');
+    if(file.type==='application/pdf'){ if(file.size>8e6) return toast('That PDF is over 8 MB'); const r=new FileReader(); r.onload=()=>send(r.result); r.onerror=()=>toast('Could not read that file'); r.readAsDataURL(file); }
+    else shrinkPhoto(file).then(send).catch(()=>toast('Could not read that photo')); });
 }
 function mtWho(scope){ const id=scope==='prompt'?'mpName':'mtName', o=scope==='prompt'?'mpOther':'mtOther'; const n=signerName(id,o); if(!n) toast('Choose who is recording first'); return n; }
 function mtDo(id,file,note,scope){ const t=MT.find(x=>x[0]===id); if(!t) return; const name=mtWho(scope); if(!name) return;
@@ -3304,6 +3335,7 @@ function mtWire(root,scope){
   root.querySelectorAll('[data-mtnr]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); const name=mtWho(scope); if(!name) return;
     fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'task',farm:META.name,id:'effck',tname:'Effluent daily checklist',name,note:'system not run today (Lines 1–3 off)'})}).then(x=>x.json())
       .then(x=>{ if(!x.ok) return toast(x.error||'Could not save'); ENV.tasks=x.tasks; toast('Recorded – system not run today'); scope==='prompt'?mtPrompt(true):officeRender(); }).catch(()=>toast('No connection')); });
+  if(scope!=='prompt') linWire(root);
 }
 function mtPrompt(refresh){   // "before you start" – outstanding jobs, shown once a day when the Reporting Dashboard opens
   let el=document.getElementById('mtPrompt'); const due=mtOutstanding();
@@ -3561,7 +3593,7 @@ function officeRender(){
   const staffSubs=[['ro','📅','Roster',roBadge()],['jb','📝','Jobs to do',jbBadge()]];
   const effSubs=[['ck','📋','Effluent checklist',ckBadge()],['eb','🗺️','Effluent board',ebBadge()],['eq','✅','Effluent quiz',effQuizBadge()],['et','📝','Effluent training form',effTrainBadge()],['ei','⚠️','Report an effluent issue','']];
   const panel=document.getElementById('ofp');
-  if((OFTAB==='ck' && window._ckDirty && document.getElementById('ckF')) || ((OFTAB==='et'||OFTAB==='eq'||OFTAB==='ei') && window._etDirty && document.getElementById(OFTAB==='ei'?'eiF':'etF'))){   // don't wipe a half-filled checklist on the 10-minute refresh
+  if((OFTAB==='ck' && window._ckDirty && document.getElementById('ckF')) || ((OFTAB==='et'||OFTAB==='eq'||OFTAB==='ei') && window._etDirty && document.getElementById(OFTAB==='ei'?'eiF':'etF')) || (OFTAB==='mt' && window._tsDirty && document.querySelector('form[data-ts]'))){   // don't wipe a half-filled checklist on the 10-minute refresh
     const tb=panel.querySelector('.oftabs'); if(tb) tb.querySelectorAll('button').forEach((b,i)=>b.innerHTML=tabs[i][1]+' '+tabs[i][2]); return; }
   panel.innerHTML=`<div class="oh"><h1>${ESC(META.name)} Reporting Dashboard</h1><div class="ofclock"><b id="ofClock">${now.toLocaleTimeString('en-NZ',{hour:'numeric',minute:'2-digit',second:'2-digit'})}</b> <span>${now.toLocaleDateString('en-NZ',{weekday:'short',day:'numeric',month:'short'})}</span></div><small>data updated ${now.toLocaleTimeString('en-NZ',{hour:'numeric',minute:'2-digit'})} · refreshes every 10 min</small><a href="./${META.name.toLowerCase()}.html" style="position:absolute;right:14px;top:14px;color:#fff;font-size:12px;border:1px solid rgba(255,255,255,.6);border-radius:14px;padding:4px 10px;text-decoration:none">✕ Exit dashboard</a>
     <div class="oftabs">${tabs.map(t=>`<button data-tab="${t[0]}" class="${OFTAB===t[0]||(t[0]==='eff'&&EFFG.includes(OFTAB))||(t[0]==='staff'&&STAFFG.includes(OFTAB))||(t[0]==='pfg'&&PFG.includes(OFTAB))?'on':''}">${t[1]} ${t[2]}</button>`).join('')}</div></div>
