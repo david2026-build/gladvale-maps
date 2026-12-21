@@ -2335,11 +2335,11 @@ function effRmOpen(panel,name){ const box=panel.querySelector('#etRm'); if(!box)
     box.innerHTML=`<b>Remove ${ESC(name)} from the ${ESC(META.name)} effluent staff list?</b><div style="color:#555;margin:2px 0 6px">For staff who have left. Only the contract milker or Dave can do this. ${ESC(name)} won't be able to run the effluent system until they complete a new training form.</div>
       <label class="field">Removed by<select id="etRmBy">${ms.length?ms.map(p=>`<option value="${ESC(p.name)}">${ESC(p.name)} (${ESC(String(p.role||'').toLowerCase())})</option>`).join(''):'<option value="">No contract milker found on the Contact Us page</option>'}</select></label>
       <label class="field">Their code<input id="etRmPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8"></label>
-      <label class="field">Reason (optional)<input id="etRmWhy" maxlength="200" placeholder="e.g. left the farm"></label>
+      <label class="field">Reason for removing (required)<input id="etRmWhy" maxlength="200" placeholder="e.g. left the farm on 20 Dec"></label>
       <div class="btns"><button class="btn" id="etRmGo" type="button" style="background:#c62828">Remove ${ESC(name)}</button><button class="btn alt" id="etRmNo" type="button">Cancel</button></div>`;
     box.style.display='block'; box.scrollIntoView({block:'nearest'});
     box.querySelector('#etRmNo').onclick=()=>{ box.style.display='none'; box.innerHTML=''; };
-    box.querySelector('#etRmGo').onclick=()=>{ const by=box.querySelector('#etRmBy').value, pin=box.querySelector('#etRmPin').value.trim(); if(!by) return toast('No contract milker found'); if(!pin) return toast('Enter the code');
+    box.querySelector('#etRmGo').onclick=()=>{ const by=box.querySelector('#etRmBy').value, pin=box.querySelector('#etRmPin').value.trim(); if(!by) return toast('No contract milker found'); if(!pin) return toast('Enter the code'); if(!box.querySelector('#etRmWhy').value.trim()) return toast('Please give the reason for removing '+name);
       const g=box.querySelector('#etRmGo'); g.disabled=true; g.textContent='Removing…';
       fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'effremove',farm:META.name,person:name,by,pin,reason:box.querySelector('#etRmWhy').value.trim()})}).then(r=>r.json()).then(r=>{
         if(!r.ok){ g.disabled=false; g.textContent='Remove '+name; return toast(r.error||'Could not remove'); }
