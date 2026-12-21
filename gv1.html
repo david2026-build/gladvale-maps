@@ -2071,6 +2071,19 @@ function conLoad(force){ if(!force&&Date.now()-conAt<300000) return; conAt=Date.
     .then(r=>{ if(!r.ok) return; CONP=r.prog||{}; if(OFFICE&&OFTAB==='board') officeRender(); else conRedraw(); }).catch(()=>{}); }
 function conRedraw(){ if(document.getElementById('mbPrint')){ window._mbFresh=true; document.getElementById('boardBtn').click(); window._mbFresh=false; } }
 document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('.conf'); if(!b) return; CONF=b.dataset.c||''; if(OFFICE&&OFTAB==='board') officeRender(); else conRedraw(); });
+(function(){ const q=new URLSearchParams(location.search), mode=q.get('con'), c=q.get('c'), k=q.get('k'); if(!mode||!c||!k) return;   // Dave's switch link from a contractor email
+  try{ ['con','c','k'].forEach(x=>q.delete(x)); history.replaceState(null,'',location.pathname+(q.toString()?'?'+q:'')+location.hash); }catch(e){}
+  const on=mode==='on', E=v=>String(v||'').replace(/[<>&"]/g,ch=>({'<':'&lt;','>':'&gt;','&':'&amp;','"':'&quot;'}[ch]));
+  const post=b=>fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b)}).then(r=>r.json());
+  setTimeout(()=>{ openSheet('<h2>Contractor emails</h2><div class="sub">Checking the link…</div>');
+    post({action:'con',op:'check',c,k}).then(r=>{ if(!r.ok){ openSheet(`<h2>Contractor emails</h2><p>${E(r.error||'This link is not valid')}</p>`); return; }
+      openSheet(`<h2>${E(r.name)}</h2><p>${on?`New job emails and the Friday summary for ${E(r.name)} will go to ${E(r.email)}, with you copied in.`:`Emails for ${E(r.name)} will come to you only.`}</p><div class="btns"><button class="btn alt" id="cnNo">Cancel</button><button class="btn" id="cnGo">${on?'Start sending to':'Stop sending to'} ${E(r.name)}</button></div>`);
+      document.getElementById('cnNo').onclick=closeSheet;
+      const b=document.getElementById('cnGo'); b.onclick=()=>{ b.disabled=true; b.textContent='Saving…';
+        post({action:'con',op:'switch',c,k,on}).then(x=>{ if(!x.ok){ toast(x.error||'Could not change'); b.disabled=false; return; }
+          openSheet(`<h2>Done</h2><p>${x.on?E(x.name)+' will now get their job emails at '+E(x.email)+'.':'Emails for '+E(x.name)+' will come to you only.'}</p>`); })
+        .catch(()=>{ toast('No connection'); b.disabled=false; }); }; })
+    .catch(()=>openSheet('<h2>Contractor emails</h2><p>No connection. Try the link again.</p>')); },1500); })();
 document.body.insertAdjacentHTML('beforeend','<datalist id="conList"><option value="Caldwell Building & Electrical"><option value="Mathieson Electrical"><option value="Gladvale"></datalist>');
 const BOARD_URL = SHEET_URL + '#gid=5003';
 const RATE = {Critical:'Must be rectified ASAP', Major:'Must be rectified within 7 days', Minor:'Must be rectified by the agreed date'};
