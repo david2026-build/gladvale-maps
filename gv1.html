@@ -3295,6 +3295,11 @@ function linWire(root){
     if(file.type==='application/pdf'){ if(file.size>8e6) return toast('That PDF is over 8 MB'); const r=new FileReader(); r.onload=()=>send(r.result); r.onerror=()=>toast('Could not read that file'); r.readAsDataURL(file); }
     else shrinkPhoto(file).then(send).catch(()=>toast('Could not read that photo')); });
 }
+// The Management tasks score for this month and the two before, sent at most hourly from a signed-in dashboard (21 Dec 2026),
+// so the farm consultant's report in the farm database can use it (section 7) – the score is only worked out here.
+function mtReport(){ if(!ENV||!STAFF.tok) return; try{ const k='gvmap.mtrep.'+META.name, last=+localStorage.getItem(k)||0; if(Date.now()-last<36e5) return; localStorage.setItem(k,String(Date.now())); }catch(e){ return; }
+  const now=new Date(), months=[]; for(let i=0;i<=2;i++){ const d=new Date(now.getFullYear(),now.getMonth()-i,1), r=mtMonth(d.getFullYear(),d.getMonth()+1); if(r&&r.due&&r.pct!=null) months.push({month:d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0'),pct:r.pct,done:r.done,due:r.due}); }
+  if(months.length) fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'mtscore',farm:META.name,months})}).catch(()=>{}); }
 function mtWho(scope){ const id=scope==='prompt'?'mpName':'mtName', o=scope==='prompt'?'mpOther':'mtOther'; const n=signerName(id,o); if(!n) toast('Choose who is recording first'); return n; }
 function mtDo(id,file,note,scope){ const t=MT.find(x=>x[0]===id); if(!t) return; const name=mtWho(scope); if(!name) return;
   const post=b=>fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b)}).then(x=>x.json());
@@ -3588,6 +3593,7 @@ function officeRender(){
   if(ENV&&typeof map!=='undefined') try{ fiDraw(); }catch(e){}   // keep the map's pond levels + effluent shed in step with the dashboard
   const rows=boardRows(), now=new Date(), crit=rows.filter(s=>s.rating==='Critical').length;
   const mcur=ENV?mtMonth(new Date().getFullYear(),new Date().getMonth()+1):null;
+  mtReport();
   const tabs=[['info','Farm dashboard',ENV?(a=>a.some(x=>x[0]==='crit')?'<span class="ckb bad flash">effluent</span>':a.length?'<span class="ckb wrn">effluent</span>':'')(effAlerts()):''],['mt','Management tasks',(mcur&&mcur.pct!=null?`<span class="ckb ${mcur.pct>=MT_TARGET?'ok':mcur.pct>=85?'wrn':'bad'}">${mcur.pct}%</span>`:'')+(ENV?(()=>{ const y=MT.filter(t=>t[2]==='Y'&&mtLive(t)).map(t=>mtYear(t)[0]), r=y.filter(c=>c==='bad').length, o=y.filter(c=>c==='wrn').length; return r?`<span class="ckb bad flash">${r} compliance due</span>`:o?`<span class="ckb wrn">${o} compliance soon</span>`:''; })():'')],['board','Maintenance board',`<span class="ckb ${crit?'bad flash':''}">${rows.length}</span>`],['eff','Effluent',ckBadge()+(ENV&&leakState().al!=='ok'?` <span class="ckb ${leakState().al==='crit'?'bad flash':'wrn flasho'}">leak check</span>`:'')+ebBadge()],['pfg','Pasture & fertiliser',cwBadge()],['staff','Staff & jobs',roBadge()+jbBadge()],['ideas','💡 Suggestions',ideaBadge()]];
   const pfSubs=[['pf','🌱','Pasture & fertiliser',''],['cw','🚜','Cultivation whiteboard',cwBadge()],['mes','🚛','MES applications',mesBadge()]];
   const staffSubs=[['ro','📅','Roster',roBadge()],['jb','📝','Jobs to do',jbBadge()]];
