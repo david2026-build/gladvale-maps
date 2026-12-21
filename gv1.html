@@ -993,6 +993,7 @@ details.xnote{margin:4px 0 6px}details.xnote>summary{cursor:pointer;color:#5b6b5
 .cwwrap{max-height:60vh}.cwt{border-collapse:collapse;font-size:12px}.cwt th{background:#2e6b3f;color:#fff;padding:4px;font-size:10.5px;font-weight:600;min-width:62px;position:sticky;top:0;z-index:1}.cwt td{border:1px solid #e3e8e4;padding:2px;text-align:center;white-space:nowrap}
 .cwt .cwp{position:sticky;left:0;background:#fff;z-index:2;text-align:left;padding:3px 6px;min-width:70px}.cwt th.cwp{background:#2e6b3f;z-index:3}.cwt .cwp small{display:block;color:#777}
 .cwt td.cwop{cursor:pointer;font-weight:700;font-family:monospace;min-width:62px;height:28px}.cwt td.cwop:hover{background:#f2f8f3}.cwt td.cwop.pk{outline:2px solid #f9a825;background:#fffde7}.cwt td.cwtx input{width:84px;border:1px solid #e3e8e4;padding:3px;font-size:12px}
+.cwt td.cwop.late{background:#ffebee;box-shadow:inset 0 0 0 2px #e53935}.cwnx b{display:block;font-size:12px}.cwnx small{display:block;font-size:11px}.cwnx .late{color:#c62828;font-weight:700}.cwnx .wet{color:#1565c0}.cwnx .rdy{color:#ef6c00}.cwready{display:flex;flex-wrap:wrap;gap:6px 14px}
 .cwbar{display:inline-block;width:40px;height:6px;background:#eee;border-radius:3px;margin-right:4px;vertical-align:middle}.cwbar i{display:block;height:100%;background:#2e7d32;border-radius:3px}
 .cwpop{position:sticky;bottom:0;background:#fff;border:2px solid #f9a825;border-radius:10px;padding:8px 10px;margin:8px 0;box-shadow:0 4px 14px rgba(0,0,0,.15);z-index:5}.cwpop .btns{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.cwpop .btn{flex:none;width:auto}.cwpop input[type=date]{margin-left:4px}
 .jbt th.jbn{white-space:normal!important;word-break:break-word;min-width:64px;max-width:90px;line-height:1.15}
@@ -1373,6 +1374,8 @@ function nAsk(id){ const r=nList().find(x=>x.id===id&&!x.done); if(!r) return; c
    <div class="ncfl"><b>Spread by ${r.when?nDm(r.when):'(no date given)'}</b> <span class="ndue ${d.c}">${d.t}</span></div>
    <div class="ncfs">Sent ${nDm(r.sent)} by ${ESC(r.by||'')} to ${ESC(nToName(r.to))}</div>
    <div class="ropr ncfb"><label><b>Completed by</b> ${signerSel('nDoneName',true)}</label><span>today, ${nDm(today)}</span></div>
+   ${(()=>{ const cw=cwRowsFor(r.pads); if(!cw.length) return ''; const def=cw.every(x=>!isD(x.c.bfDone))?'bf':cw.every(x=>!isD(x.c.sd1Done))?'sd1':cw.every(x=>!isD(x.c.sd2Done))?'sd2':'';
+     return `<div class="ropr ncfb"><label><b>Cultivation whiteboard</b> <select id="nCw"><option value="">Don't add</option>${Object.keys(CW_NFILL).map(k=>`<option value="${k}" ${k===def?'selected':''}>${CW_NFILL[k][3]}</option>`).join('')}</select></label><span>fills type, rate and today's date for crop paddock${cw.length>1?'s':''} ${ESC(cw.map(x=>x.pdk).join(', '))}</span></div>`; })()}
    <p class="ncfn">This ticks the whole request and takes its orange outline off the map. You can undo it under Completed.</p><p class="ncfe" role="alert"></p>
    <div class="btns"><button type="button" class="btn alt" id="nCfNo">Cancel</button><button type="button" class="btn" id="nCfGo">Mark completed</button></div></div>`;
   document.body.appendChild(ov);
@@ -1382,7 +1385,7 @@ function nAsk(id){ const r=nList().find(x=>x.id===id&&!x.done); if(!r) return; c
   ov.querySelector('#nCfNo').onclick=close;
   const go=ov.querySelector('#nCfGo'); go.focus();
   const msg=m=>{ ov.querySelector('.ncfe').textContent=m; };   // the dialog sits over the page's toasts, so it says its own
-  go.onclick=()=>{ msg(''); const name=signerName('nDoneName',''); if(!name||name==='__other') return msg('Choose who completed it'); nDone(r.id,true,name,go,close,msg); }; }
+  go.onclick=()=>{ msg(''); const name=signerName('nDoneName',''); if(!name||name==='__other') return msg('Choose who completed it'); const cwSel=ov.querySelector('#nCw'), cwW=cwSel?cwSel.value:''; nDone(r.id,true,name,go,()=>{ if(cwW) cwFromN(r,cwW); close(); },msg); }; }
 function nUndo(id,btn){ const name=nWho(); if(!name) return toast(document.getElementById('nName')?'Choose your name in FROM first':'Choose your name in FROM first (under Paddocks grazed)'); nDone(id,false,name,btn); }
 let pfLeg=null;
 function pfLegend(u){ const show=OFTAB==='pf'&&MINDA&&u&&(u.open.size||(u.miss&&u.miss.length));
@@ -4207,7 +4210,7 @@ async function mesSend(){ if(MES.sending||!MES_URL||!MES.list.length) return; co
 // ---- Cultivation whiteboard (same columns and key as the "Cultivation Board Template" sheet)
 const PFG=['pf','cw','mes'];
 let CULT=null, cwLoading=false, cwTimer=null, cwPick=null;
-const CW_COLS=[['crop','Crop','text'],['spray0','Date sprayed','op'],['whp','Withholding','text'],['subsoil','Subsoiled','op'],['disc','Disced','op'],['plough','Ploughed','op'],['ph1','Power harrowed','op'],['terra','Terra-disced','op'],['level','Levelled','op'],['drain','Drain ploughed','op'],
+const CW_COLS=[['crop','Crop','text'],['spray0','Date sprayed','op'],['sprayProd','Spray product','text'],['whp','Withholding','text'],['subsoil','Subsoiled','op'],['disc','Disced','op'],['plough','Ploughed','op'],['ph1','Power harrowed','op'],['terra','Terra-disced','op'],['level','Levelled','op'],['drain','Drain ploughed','op'],
   ['bfType','Base fert type','text'],['bfRate','Rate','text'],['bfDone','Base fert done','op'],['ph2','2nd power harrow','op'],['oats','Oats drilled','op'],['grass','Grass drilled','op'],['beet','Beet drilled','op'],['other','Other drilled','op'],
   ['sd1Type','1st side dressing','text'],['sd1Rate','Rate kg/ha','text'],['sd1Done','1st side dressing done','op'],['sd2Type','2nd side dressing','text'],['sd2Rate','Rate kg/ha','text'],['sd2Done','2nd side dressing done','op'],['sp1','1st spray','op'],['sp2','2nd spray','op'],['sp3','3rd spray','op']];
 const CW_CROPS=['Grass','Turnips','Swedes','Kale','Chou moellier','Fodder beet','Rape','Oats','Barley','Chicory','Plantain','Clover','Maize','Other'];
@@ -4216,61 +4219,99 @@ const cwPadHa=p=>{ const f=by('paddocks').find(x=>String(x.properties.num)===Str
 const cwAddDays=(d,n)=>{ const x=new Date(d+'T12:00:00'); x.setDate(x.getDate()+n); return ymdL(x); };
 function cwWhp(r){ const sp=r.c.spray0, dd=parseInt(r.c.whp,10); if(!sp||!/^\d{4}-\d{2}-\d{2}$/.test(sp)) return null; if(!(dd>=0)) return {need:true,sp};
   const end=cwAddDays(sp,dd), td=ymdL(new Date()); return {end,active:end>td,days:dd,sp}; }
-const CW_ST={ready:['Ready to go','----','#ef6c00'],wet:['Too wet','o','#1565c0'],nr:['Not required','x','#9e9e9e'],cx:['Cancelled','x','#757575'],info:['Need info','.','#7b1fa2']};
+const CW_ST={ready:['Ready to go','●','#ef6c00'],wet:['Too wet','o','#1565c0'],nr:['Not required','x','#9e9e9e'],cx:['Cancelled','x','#757575'],info:['Need info','.','#7b1fa2']};
+// A status can carry the day it was set ('ready:2026-12-22'); plain 'ready' from before still reads
+const cwStK=v=>{ const k=String(v||'').split(':')[0]; return CW_ST[k]?k:''; };
+const cwStD=v=>{ const m=/^[a-z]+:(\d{4}-\d{2}-\d{2})$/.exec(v||''); return m?m[1]:''; };
+const cwDm=d=>{ const x=new Date(d+'T12:00:00'); return x.getDate()+' '+x.toLocaleDateString('en-NZ',{month:'short'}); };
+// Guide times only (weather dependent): first cultivation within 7 days of spraying, second pass within 3 days of that, drilled 2 days after
+const CW_GAP={first:7,second:3,drill:2};
+const CW_STAGE=[['first','First cultivation',['subsoil','disc','plough']],['second','Second pass',['ph1','terra','level']],['drill','Drilling',['oats','grass','beet','other']]];
+// Default withholding days by spray product. null = Dave hasn't set it yet, so the days are still typed on the paddock
+const CW_WHP_DEF={Glyphosate:null};
+const CW_JOB={spray0:'Spraying',subsoil:'Subsoiling',disc:'Discing',plough:'Ploughing',ph1:'Power harrowing',terra:'Terra-discing',level:'Levelling',drain:'Drain ploughing',bfDone:'Base fert',ph2:'2nd power harrow',oats:'Drilling oats',grass:'Drilling grass',beet:'Drilling beet',other:'Other drilling',sd1Done:'1st side dressing',sd2Done:'2nd side dressing',sp1:'1st spray',sp2:'2nd spray',sp3:'3rd spray'};
+// Where a paddock is in spray → first cultivation → second pass → drilling, and when the next step is due
+function cwPlan(r){ const td=ymdL(new Date()), sp=r.c.spray0||'', spk=cwStK(sp);
+  if(!isD(sp)&&spk!=='nr'&&spk!=='cx') return {step:'Spray',st:spk,due:'',late:false,keys:['spray0']};
+  let base=isD(sp)?sp:'';
+  for(const [id,name,keys] of CW_STAGE){ const v=keys.map(k=>r.c[k]||''), done=v.filter(isD).sort(), live=v.filter(x=>x&&!['nr','cx'].includes(cwStK(x)));
+    if(done.length){ base=done[done.length-1]; continue; } if(v.some(x=>x)&&!live.length) continue;
+    const due=base?cwAddDays(base,CW_GAP[id]):''; return {step:name,st:v.some(x=>cwStK(x)==='ready')?'ready':v.some(x=>cwStK(x)==='wet')?'wet':'',due,late:!!due&&due<td,keys}; }
+  const rk=CW_COLS.find(c=>c[2]==='op'&&cwStK(r.c[c[0]])==='ready'), sown=CW_STAGE[2][2].filter(k=>isD(r.c[k])).map(k=>r.c[k]).sort().pop();
+  return {step:rk?CW_JOB[rk[0]]||rk[1]:sown?'Sown '+cwDm(sown):'Nothing left',st:rk?'ready':'done',due:'',late:false,keys:[]}; }
+const cwPlanTxt=p=>p.st==='done'?'':p.late?(()=>{ const n=Math.round((new Date(ymdL(new Date())+'T12:00:00')-new Date(p.due+'T12:00:00'))/864e5); return n+(n===1?' day':' days')+' past the guide date'; })():p.due?'by '+cwDm(p.due):'';
+// Hectares marked ready to go, job by job (for the summary above the board)
+function cwReadyHa(){ const m={}; CULT.rows.forEach(r=>CW_COLS.forEach(c=>{ if(c[2]==='op'&&cwStK(r.c[c[0]])==='ready'){ const o=m[c[0]]||(m[c[0]]={ha:0,p:[]}); o.ha+=+r.area||0; o.p.push(r.pdk); } }));
+  return CW_COLS.filter(c=>m[c[0]]).map(c=>({k:c[0],job:CW_JOB[c[0]]||c[1],ha:Math.round(m[c[0]].ha*10)/10,p:m[c[0]].p})); }
+// Product typed in "Spray product" fills the withholding days when that product has a default and the box is empty
+function cwProdWhp(r){ const name=Object.keys(CW_WHP_DEF).find(k=>k.toLowerCase()===String(r.c.sprayProd||'').trim().toLowerCase()); if(!name) return;
+  const d=CW_WHP_DEF[name]; if(d==null){ if(!(parseInt(r.c.whp,10)>=0)) toast(name+' has no default withholding period yet – type the days for paddock '+r.pdk); return; }
+  if(!(parseInt(r.c.whp,10)>=0)){ r.c.whp=String(d); toast('Withholding set to '+d+' days ('+name+' default)'); } }
+// Ticked on a completed fertiliser request: fills the fert columns on the whiteboard paddocks in it
+const CW_NFILL={bf:['bfType','bfRate','bfDone','Base fert'],sd1:['sd1Type','sd1Rate','sd1Done','1st side dressing'],sd2:['sd2Type','sd2Rate','sd2Done','2nd side dressing']};
+function cwRowsFor(pads){ if(!CULT||CULT.season!==CW_CUR) return []; const set=new Set((pads||[]).map(p=>String(p).trim())); return CULT.rows.filter(x=>set.has(String(x.pdk).trim())); }
+function cwFromN(req,which){ const f=CW_NFILL[which], rows=cwRowsFor(req.pads); if(!f||!rows.length) return; const kg=nKgha(req), td=nToday();
+  rows.forEach(x=>{ x.c[f[0]]=req.product; if(kg) x.c[f[1]]=String(kg); x.c[f[2]]=td; }); cwSave(true); toast(f[3]+' filled in on the whiteboard for paddock'+(rows.length>1?'s ':' ')+rows.map(x=>x.pdk).join(', ')); }
 // starting paddocks for GV1 (from the "202526 Crop/Re-grass" tab of Regrassing/Stock Feed & Wintering Plans) – edit freely
 const CW_SEED={GV1:[['32','3.1','Turnips'],['36','3.24','Turnips'],['76','4.77','Grass'],['77','4.8','Grass'],['38','4.7','Grass'],['39','4.1','Grass']]};
 function cwPost(body){ return fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({action:'cult',farm:META.name,season:CW_SEASON||''},body))}).then(r=>r.json()); }
 function cwLoad(){ if(cwLoading||!STAFF.tok||cwTimer) return; cwLoading=true; cwPost({}).then(r=>{ cwLoading=false; if(r.ok){ CW_SEASON=r.season; CW_CUR=r.current; CW_SEASONS=r.seasons||[]; CULT=r.board||{season:r.season,rows:r.season===r.current?(CW_SEED[META.name]||[]).map(([p,a,c])=>({pdk:p,area:a,crop:c,c:{}})):[],seeded:r.season===r.current}; if(r.tasks&&ENV) ENV.tasks=r.tasks; cwMapDraw(); if(PFG.includes(OFTAB)||OFTAB==='mt') officeRender(); } }).catch(()=>{ cwLoading=false; }); }
-function cwBadge(){ if(!CULT){ if(STAFF.tok&&ENV&&PFG.includes(OFTAB)) cwLoad(); return ''; } let r=0,w=0; CULT.rows.forEach(x=>Object.values(x.c).forEach(v=>{ if(v==='ready') r++; if(v==='wet') w++; })); return r?`<span class="ckb wrn">${r} ready</span>`:''; }
-const cwCell=v=>{ if(!v) return ['','','']; if(CW_ST[v]) return [CW_ST[v][1],CW_ST[v][0],CW_ST[v][2]]; if(/^\d{4}-\d{2}-\d{2}$/.test(v)){ const d=new Date(v+'T12:00:00'); return ['✓ '+d.getDate()+' '+d.toLocaleDateString('en-NZ',{month:'short'}),'Done '+d.toLocaleDateString('en-NZ'),'#2e7d32']; } return [v,v,'#333']; };
+function cwBadge(){ if(!CULT){ if(STAFF.tok&&ENV&&PFG.includes(OFTAB)) cwLoad(); return ''; } let r=0,w=0; CULT.rows.forEach(x=>Object.values(x.c).forEach(v=>{ const k=cwStK(v); if(k==='ready') r++; if(k==='wet') w++; })); return r?`<span class="ckb wrn">${r} ready</span>`:''; }
+const cwCell=v=>{ if(!v) return ['','','']; const sk=cwStK(v); if(sk){ const d=cwStD(v); return [CW_ST[sk][1]+(d?' '+cwDm(d):''),CW_ST[sk][0]+(d?' since '+new Date(d+'T12:00:00').toLocaleDateString('en-NZ'):''),CW_ST[sk][2]]; } if(/^\d{4}-\d{2}-\d{2}$/.test(v)){ const d=new Date(v+'T12:00:00'); return ['✓ '+d.getDate()+' '+d.toLocaleDateString('en-NZ',{month:'short'}),'Done '+d.toLocaleDateString('en-NZ'),'#2e7d32']; } return [v,v,'#333']; };
 function officeCult(){
   if(!STAFF.tok) return '<div class="ofbd"><p>Sign in to see the cultivation whiteboard.</p></div>';
   if(!CULT){ cwLoad(); return '<div class="ofbd"><p>Loading the cultivation whiteboard…</p></div>'; }
   const R=CULT.rows, tot=R.reduce((a,r)=>a+(+r.area||0),0);
-  const prog=r=>{ const ops=CW_COLS.filter(c=>c[2]==='op'), v=ops.map(c=>r.c[c[0]]||''), need=v.filter(x=>x!=='nr'&&x!=='cx'&&x), done=need.filter(x=>/^\d{4}/.test(x)).length; return need.length?Math.round(done/need.length*100):null; };
   return `<div class="ofbd">
-   <div class="rohead"><div><b>Cultivation whiteboard – ${META.name}</b> <label style="margin-left:8px;font-size:13px">Season <select id="cwSeason">${(()=>{ const y=+String(CW_CUR||'2026').slice(0,4), set=new Set(CW_SEASONS.concat([CW_CUR,CW_SEASON])); for(let k=y-2;k<=y+1;k++) set.add(k+'-'+String(k+1).slice(2)); return [...set].filter(Boolean).sort().reverse().map(x=>`<option value="${x}" ${x===CW_SEASON?'selected':''}>${x.replace('-','–')}${x===CW_CUR?' (this season)':''}</option>`).join(''); })()}</select></label><small>Tap an empty box and it fills in today's date. Tap a filled box to change the date or mark it ready to go, too wet, not required, cancelled or need info. Saves as you go; updating it each week ticks off the whiteboard task.</small></div>
+   <div class="rohead"><div><b>Cultivation whiteboard – ${META.name}</b> <label style="margin-left:8px;font-size:13px">Season <select id="cwSeason">${(()=>{ const y=+String(CW_CUR||'2026').slice(0,4), set=new Set(CW_SEASONS.concat([CW_CUR,CW_SEASON])); for(let k=y-2;k<=y+1;k++) set.add(k+'-'+String(k+1).slice(2)); return [...set].filter(Boolean).sort().reverse().map(x=>`<option value="${x}" ${x===CW_SEASON?'selected':''}>${x.replace('-','–')}${x===CW_CUR?' (this season)':''}</option>`).join(''); })()}</select></label><small>Tap an empty box to mark the job ready to go (orange, with today's date). Tap it again when the job is done. Tap a done box to change the date or mark it too wet, not required, cancelled or need info. Saves as you go; updating it each week ticks off the whiteboard task.</small></div>
     <div class="ronav"><button class="btn alt" id="cwPrint">🖨 Print</button></div></div>
    ${CULT.seeded?`<div class="rostat wrn">● Started with the GV1 paddocks from the “202526 Crop/Re-grass” plan (${R.length} paddocks, ${Math.round(tot*10)/10} ha) – check them and add or remove as needed. Nothing is saved until you make a change.</div>`:''}
    ${(()=>{ const w=R.map(r=>[r,cwWhp(r)]).filter(x=>x[1]); return w.length?`<div class="cwwhp">${w.map(([r,x])=>x.need?`<div class="bad">⚠ Paddock ${ESC(r.pdk)} was sprayed ${dshort(x.sp)} – enter the withholding period (days) so we know when it expires.</div>`:x.active?`<div class="wrn">⏳ Paddock ${ESC(r.pdk)}: spray withholding until <b>${new Date(x.end+'T12:00:00').toLocaleDateString('en-NZ',{weekday:'short',day:'numeric',month:'short'})}</b> (${x.days} days from ${dshort(x.sp)}) – do not graze or harvest before then.</div>`:`<div class="ok">✓ Paddock ${ESC(r.pdk)}: withholding period ended ${dshort(x.end)}.</div>`).join('')}</div>`:''; })()}
+   ${(()=>{ const h=cwReadyHa(); return h.length?`<div class="rostat wrn cwready"><b>Ready to go:</b>${h.map(x=>`<span><b>${ESC(x.job)}</b> ${x.ha} ha (${ESC(x.p.join(', '))})</span>`).join('')}</div>`:''; })()}
    <div class="cwkey">${Object.keys(CW_ST).map(k=>`<span><i style="color:${CW_ST[k][2]}">${CW_ST[k][1]}</i> ${CW_ST[k][0]}</span>`).join('')}<span><i style="color:#2e7d32">✓</i> Done (date)</span></div>
-   <div class="rowrap cwwrap"><table class="cwt"><tr><th class="cwp">Paddock</th>${CW_COLS.map(c=>`<th>${c[1]}</th>`).join('')}<th>Progress</th><th></th></tr>
-    ${R.map((r,i)=>`<tr><td class="cwp"><b>${ESC(r.pdk)}</b>${r.area?`<small>${ESC(r.area)} ha</small>`:''}${by('paddocks').some(f=>String(f.properties.num)===String(r.pdk).trim())?'':'<small style="color:#c62828">not on the map</small>'}</td>${CW_COLS.map(c=>{ const v=r.c[c[0]]||(c[0]==='crop'?r.crop:'');
+   <div class="rowrap cwwrap"><table class="cwt"><tr><th class="cwp">Paddock</th>${CW_COLS.map(c=>`<th>${c[1]}</th>`).join('')}<th>Next step</th><th></th></tr>
+    ${R.map((r,i)=>{ const pl=cwPlan(r); return `<tr><td class="cwp"><b>${ESC(r.pdk)}</b>${r.area?`<small>${ESC(r.area)} ha</small>`:''}${by('paddocks').some(f=>String(f.properties.num)===String(r.pdk).trim())?'':'<small style="color:#c62828">not on the map</small>'}</td>${CW_COLS.map(c=>{ const v=r.c[c[0]]||(c[0]==='crop'?r.crop:'');
       if(c[0]==='crop') return `<td class="cwtx"><select data-cwt="${i}|crop"><option value="">–</option>${CW_CROPS.concat(r.crop&&!CW_CROPS.includes(r.crop)?[r.crop]:[]).map(x=>`<option ${x===r.crop?'selected':''}>${ESC(x)}</option>`).join('')}</select></td>`;
       if(c[0]==='whp'){ const x=cwWhp(r); return `<td class="cwtx ${x&&x.need?'cwneed':''}"><input data-cwt="${i}|whp" inputmode="numeric" placeholder="days" value="${ESC(v)}" style="width:52px">${x&&!x.need?`<small style="display:block;color:${x.active?'#c62828':'#2e7d32'}">${x.active?'until':'ended'} ${dshort(x.end)}</small>`:''}</td>`; }
-      if(c[2]==='text') return `<td class="cwtx"><input data-cwt="${i}|${c[0]}" value="${ESC(v)}"></td>`;
-      const [t,tt,col]=cwCell(v); return `<td class="cwop ${cwPick===i+'|'+c[0]?'pk':''}" data-cwop="${i}|${c[0]}" title="${ESC(c[1])}: ${ESC(tt||'not set')}" style="color:${col}">${ESC(t)}</td>`; }).join('')}
-      <td>${(p=>p==null?'–':`<i class="cwbar"><i style="width:${p}%"></i></i>${p}%`)(prog(r))}</td><td><button class="rodel" data-cwdel="${i}" title="Remove paddock">✕</button></td></tr>`).join('')||`<tr><td colspan="${CW_COLS.length+3}" class="jbnone">No paddocks yet – add the paddocks being cultivated this season.</td></tr>`}</table></div>
+      if(c[2]==='text') return `<td class="cwtx"><input data-cwt="${i}|${c[0]}" value="${ESC(v)}"${c[0]==='sprayProd'?' list="cwProds" placeholder="product"':''}></td>`;
+      const [t,tt,col]=cwCell(v), late=pl.late&&pl.keys.includes(c[0])&&!isD(v)&&!['nr','cx'].includes(cwStK(v)); return `<td class="cwop ${cwPick===i+'|'+c[0]?'pk':''} ${late?'late':''}" data-cwop="${i}|${c[0]}" title="${ESC(c[1])}: ${ESC(tt||'not set')}${pl.keys.includes(c[0])&&pl.due?' – guide date '+cwDm(pl.due):''}" style="color:${col}">${ESC(t)}</td>`; }).join('')}
+      <td class="cwnx"><b>${ESC(pl.step)}</b>${(t=>t?`<small class="${pl.late?'late':''}">${ESC(t)}</small>`:'')(cwPlanTxt(pl))}${pl.st==='ready'?'<small class="rdy">● ready to go</small>':pl.st==='wet'?'<small class="wet">o too wet</small>':''}</td><td><button class="rodel" data-cwdel="${i}" title="Remove paddock">✕</button></td></tr>`; }).join('')||`<tr><td colspan="${CW_COLS.length+3}" class="jbnone">No paddocks yet – add the paddocks being cultivated this season.</td></tr>`}</table></div>
    ${cwPick?(()=>{ const [i,k]=cwPick.split('|'), col=CW_COLS.find(c=>c[0]===k), r=R[+i]; return `<div class="cwpop"><b>Paddock ${ESC(r.pdk)} – ${ESC(col[1])}</b><div class="btns">${Object.keys(CW_ST).map(s=>`<button class="btn alt" data-cwset="${s}" style="color:${CW_ST[s][2]}">${CW_ST[s][1]} ${CW_ST[s][0]}</button>`).join('')}
       <button class="btn" data-cwset="today">✓ Done today</button><label class="btn alt">✓ Done on <input type="date" id="cwDate" max="${ymdL(new Date())}"></label><button class="btn alt" data-cwset="">Clear</button><button class="btn alt" data-cwset="close">Close</button></div></div>`; })():''}
    <div class="roadd"><input id="cwNew" placeholder="Paddock number" maxlength="10" style="max-width:140px"><input id="cwArea" placeholder="ha (fills in)" maxlength="6" style="max-width:100px"><select id="cwCrop"><option value="">Crop…</option>${CW_CROPS.map(x=>`<option>${x}</option>`).join('')}</select><button class="btn" id="cwAdd">+ Add paddock</button></div>
+   <datalist id="cwProds">${Object.keys(CW_WHP_DEF).map(k=>`<option value="${ESC(k)}">`).join('')}</datalist>
+   <p class="note">Next step uses guide times only, as the weather allows: first cultivation within ${CW_GAP.first} days of spraying, second pass within ${CW_GAP.second} days of that, drilled ${CW_GAP.drill} days after. A box turns red once its guide date has passed.</p>
    <p class="note">Saved on the farm sheet (every change is listed on the “Cultivation whiteboard log” tab). Columns and key follow the Cultivation Board Template.</p></div>`;
 }
 const CROP_COL={Grass:'#7cb342',Turnips:'#ab47bc',Swedes:'#6a1b9a',Kale:'#00897b','Chou moellier':'#26a69a','Fodder beet':'#d81b60',Rape:'#fdd835',Oats:'#ffb300',Barley:'#f9a825',Chicory:'#42a5f5',Plantain:'#5c6bc0',Clover:'#ec407a',Maize:'#ff7043',Other:'#8d6e63'};
 const CW_DRILL=['oats','grass','beet','other'], CW_FERT=['bfDone','sd1Done','sd2Done'], isD=v=>/^\d{4}-\d{2}-\d{2}$/.test(v||'');
-function cwProg(r){ const v=CW_COLS.filter(c=>c[2]==='op').map(c=>r.c[c[0]]||''), need=v.filter(x=>x&&x!=='nr'&&x!=='cx'); return need.length?Math.round(need.filter(isD).length/need.length*100):null; }
 function cwMapDraw(){ [cropLayer,whpLayer,nofertLayer].forEach(l=>l.clearLayers()); if(!CULT) return;
   const P=n=>by('paddocks').find(f=>String(f.properties.num)===String(n).trim()), td=ymdL(new Date());
-  CULT.rows.forEach(r=>{ const f=P(r.pdk); if(!f) return; const fc={type:'FeatureCollection',features:[f]}, col=CROP_COL[r.crop]||'#8d6e63', pg=cwProg(r), x=cwWhp(r);
+  CULT.rows.forEach(r=>{ const f=P(r.pdk); if(!f) return; const fc={type:'FeatureCollection',features:[f]}, col=CROP_COL[r.crop]||'#8d6e63', pl=cwPlan(r), x=cwWhp(r);
     const sown=CW_DRILL.filter(k=>isD(r.c[k])), fert=CW_FERT.some(k=>isD(r.c[k]));
-    cropLayer.addLayer(L.geoJSON(fc,{style:{color:'#fff',weight:1.5,fillColor:col,fillOpacity:.6},onEachFeature:(ft,l)=>{ l.bindTooltip(`${ESC(r.crop||'Crop?')}${pg!=null?' · '+pg+'%':''}`,{permanent:true,direction:'center',className:'pflab'}); l.on('click',e=>{ L.DomEvent.stopPropagation(e); cwPadSheet(r); }); }}));
+    cropLayer.addLayer(L.geoJSON(fc,{style:{color:'#fff',weight:1.5,fillColor:col,fillOpacity:.6},onEachFeature:(ft,l)=>{ l.bindTooltip(`${ESC(r.crop||'Crop?')}${pl.st!=='done'?' · '+ESC(pl.step)+(pl.late?' (late)':''):''}`,{permanent:true,direction:'center',className:'pflab'}); l.on('click',e=>{ L.DomEvent.stopPropagation(e); cwPadSheet(r); }); }}));
     if(x&&(x.need||x.active)) whpLayer.addLayer(L.geoJSON(fc,{style:{color:'#b71c1c',weight:3,fillColor:'#e53935',fillOpacity:.45,dashArray:x.need?'6 4':null},onEachFeature:(ft,l)=>{ l.bindTooltip(x.need?'Sprayed – WHP?':'No grazing until '+dshort(x.end),{permanent:true,direction:'bottom',className:'pflab whpl'}); l.on('click',e=>{ L.DomEvent.stopPropagation(e); cwPadSheet(r); }); }}));
     if(sown.length&&!fert) nofertLayer.addLayer(L.geoJSON(fc,{style:{color:'#e65100',weight:3,fillColor:'#ff6f00',fillOpacity:.35,dashArray:'2 5'},onEachFeature:(ft,l)=>{ l.bindTooltip('Sown – no fert',{permanent:true,direction:'top',className:'pflab nfl'}); l.on('click',e=>{ L.DomEvent.stopPropagation(e); cwPadSheet(r); }); }})); }); }
-function cwPadSheet(r){ const x=cwWhp(r), pg=cwProg(r), sown=CW_DRILL.filter(k=>isD(r.c[k])), fert=CW_FERT.some(k=>isD(r.c[k]));
-  openSheet(`<h2>Paddock ${ESC(r.pdk)} – ${ESC(r.crop||'crop not set')}</h2><div class="sub">${r.area?ESC(r.area)+' ha · ':''}Cultivation whiteboard ${ESC((CULT.season||'').replace('-','–'))}${pg!=null?' · '+pg+'% done':''}</div>
+function cwPadSheet(r){ const x=cwWhp(r), pl=cwPlan(r), sown=CW_DRILL.filter(k=>isD(r.c[k])), fert=CW_FERT.some(k=>isD(r.c[k]));
+  openSheet(`<h2>Paddock ${ESC(r.pdk)} – ${ESC(r.crop||'crop not set')}</h2><div class="sub">${r.area?ESC(r.area)+' ha · ':''}Cultivation whiteboard ${ESC((CULT.season||'').replace('-','–'))}</div>
+   <p class="${pl.late?'tbad':''}"><b>Next step:</b> ${ESC(pl.step)}${(t=>t?' – '+ESC(t):'')(cwPlanTxt(pl))}${pl.st==='ready'?' (ready to go)':pl.st==='wet'?' (too wet)':''}</p>
    ${x?(x.need?`<p class="tbad">⚠ Sprayed ${dshort(x.sp)} – withholding period not entered.</p>`:x.active?`<p class="tbad"><b>Do not graze or harvest until ${new Date(x.end+'T12:00:00').toLocaleDateString('en-NZ',{weekday:'short',day:'numeric',month:'short'})}</b> (sprayed ${dshort(x.sp)}, ${x.days}-day withholding).</p>`:`<p class="tok">✓ Withholding ended ${dshort(x.end)}.</p>`):''}
    ${sown.length&&!fert?'<p class="twrn">● Sown but no base fertiliser or side dressing recorded yet.</p>':''}
    <table class="bgd" style="width:100%">${CW_COLS.filter(c=>c[0]!=='crop'&&(r.c[c[0]])).map(c=>`<tr><td>${ESC(c[1])}</td><td>${c[2]==='op'?ESC(cwCell(r.c[c[0]])[1]):ESC(r.c[c[0]])}</td></tr>`).join('')||'<tr><td>Nothing recorded yet</td></tr>'}</table>`); }
 function cwSave(now){ clearTimeout(cwTimer); CULT.seeded=false; cwMapDraw(); cwTimer=setTimeout(()=>{ cwTimer=null; const name=(typeof signerName==='function'&&signerName('mtName','mtOther'))||(()=>{ try{ return localStorage.getItem('gvmap.signer')||''; }catch(e){ return ''; } })()||'office view';
   cwPost({name,set:{rows:CULT.rows}}).then(r=>{ if(!r.ok) return toast(r.error||'Whiteboard not saved'); if(!cwTimer&&r.board) CULT=r.board; if(r.tasks&&ENV) ENV.tasks=r.tasks; }).catch(()=>toast('No connection – whiteboard not saved')); }, now?0:900); }
+function cwDoneSet(r,k,d){ r.c[k]=d; if(k==='spray0'){ cwProdWhp(r); if(!(parseInt(r.c.whp,10)>=0)) toast('Sprayed – now enter the spray product or the withholding period (days)'); } }
 function cwWire(panel){
   const g=id=>panel.querySelector(id);
   panel.querySelectorAll('[data-cwop]').forEach(td=>td.onclick=()=>{ const [i,k]=td.dataset.cwop.split('|'), r=CULT.rows[+i];
-    if(!r.c[k]){ r.c[k]=ymdL(new Date()); cwPick=null; cwSave(true); if(k==='spray0'&&!(parseInt(r.c.whp,10)>=0)) toast('Sprayed today – now enter the withholding period (days)'); return officeRender(); }   // empty box: one tap = done today
+    const job=CW_JOB[k]||k;
+    if(!r.c[k]){ r.c[k]='ready:'+ymdL(new Date()); cwPick=null; cwSave(true); toast('Paddock '+r.pdk+': '+job.toLowerCase()+' ready to go – tap again when it’s done'); return officeRender(); }   // empty box: first tap = ready to go, dated
+    if(cwStK(r.c[k])==='ready'){ cwDoneSet(r,k,ymdL(new Date())); cwPick=null; cwSave(true); return officeRender(); }   // second tap = done today
     cwPick=cwPick===td.dataset.cwop?null:td.dataset.cwop; officeRender(); });
   panel.querySelectorAll('[data-cwset]').forEach(b=>b.onclick=()=>{ const v=b.dataset.cwset; if(v==='close'){ cwPick=null; return officeRender(); } const [i,k]=cwPick.split('|'), r=CULT.rows[+i];
-    const val=v==='today'?ymdL(new Date()):v; if(val) r.c[k]=val; else delete r.c[k]; cwPick=null; cwSave(true); officeRender(); });
-  const dt=g('#cwDate'); if(dt) dt.onchange=()=>{ if(!dt.value) return; const [i,k]=cwPick.split('|'); CULT.rows[+i].c[k]=dt.value; cwPick=null; cwSave(true); officeRender(); };
+    if(v==='today') cwDoneSet(r,k,ymdL(new Date())); else if(v==='ready'||v==='wet') r.c[k]=v+':'+ymdL(new Date()); else if(v) r.c[k]=v; else delete r.c[k]; cwPick=null; cwSave(true); officeRender(); });
+  const dt=g('#cwDate'); if(dt) dt.onchange=()=>{ if(!dt.value) return; const [i,k]=cwPick.split('|'); cwDoneSet(CULT.rows[+i],k,dt.value); cwPick=null; cwSave(true); officeRender(); };
+  panel.querySelectorAll('[data-cwt$="|sprayProd"]').forEach(inp=>inp.addEventListener('change',()=>{ const r=CULT.rows[+inp.dataset.cwt.split('|')[0]]; const had=r.c.whp; cwProdWhp(r); if(r.c.whp!==had){ cwSave(true); officeRender(); } }));
   panel.querySelectorAll('[data-cwt]').forEach(inp=>inp.addEventListener(inp.tagName==='SELECT'?'change':'input',()=>{ const [i,k]=inp.dataset.cwt.split('|'), r=CULT.rows[+i]; if(k==='crop') r.crop=inp.value; else if(inp.value) r.c[k]=inp.value; else delete r.c[k]; cwSave(); if(k==='whp'&&inp.tagName!=='SELECT'){ clearTimeout(window._cwR); window._cwR=setTimeout(()=>{ if(OFTAB==='cw') officeRender(); },1500); } }));
   panel.querySelectorAll('[data-cwdel]').forEach(b=>b.onclick=()=>{ const r=CULT.rows.splice(+b.dataset.cwdel,1)[0]; cwPick=null; cwSave(true); toast('Paddock '+r.pdk+' removed'); officeRender(); });
   const se=g('#cwSeason'); if(se) se.onchange=()=>{ if(cwTimer) return toast('Saving – try again in a second'); CW_SEASON=se.value; CULT=null; cwPick=null; cwLoad(); officeRender(); };
