@@ -1055,6 +1055,7 @@ details.xnote{margin:4px 0 6px}details.xnote>summary{cursor:pointer;color:#5b6b5
 .mes .mpk small{display:block;color:#666;font-size:11px}.mes .mpk b{font-size:19px}
 .mes .mesprog .rowrap{margin-top:8px}.mes .mest tr.tot td{font-weight:700;border-top:2px solid #cfd6dc}
 .mes .mestiles button small,.mes .mestiles button b{color:inherit!important}.mes .mestiles button small{opacity:.9}.mes .mestiles button b span{font-size:.75em}.mes .meskey b{margin-right:3px}
+.mes .mesun{border:1px solid #ef9a9a;background:#fff;color:#b71c1c;border-radius:6px;padding:2px 9px;font-size:12px;font-weight:600;cursor:pointer}.mes .mesbkd{display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;font-size:13px;margin-top:6px}
 .mes .mesbook td{vertical-align:middle}.mes .mesdot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:5px;vertical-align:middle}.mes .mesmv button{border:1px solid #cfd6dc;background:#fff;border-radius:5px;padding:1px 7px;margin-left:3px;cursor:pointer}
 .mes .meschk{border:1px solid #ffe0b2;background:#fff8ec;border-radius:8px;padding:8px 10px;margin:8px 0;display:grid;gap:5px;font-size:13px}
 .mes .meschk label{display:flex;gap:8px;align-items:flex-start;cursor:pointer}.mes .meschk input{width:18px;height:18px;margin:0;flex:0 0 18px}
@@ -3995,14 +3996,14 @@ const MES_D={"maps":{"gv3map":{"bb":[125.5,18.2,757.9,586.9],"p":[["257","M623.7
 // GV4 grazing pilot: last grazed / next planned (Milkers) off the GV4 grazing board. The register's "Grazing" tab replaces this once it is filled.
 const MES_GZ_SEED={asAt:'2026-12-16', src:'GV4 grazing board', pads:{52:['2026-11-29','2026-12-17'],54:['2026-12-02','2026-12-21'],56:['2026-11-27',''],58:['2026-11-26','2026-12-17'],59:['2026-12-13',''],60:['2026-11-25','2026-12-18'],61:['2026-12-15',''],62:['2026-12-07',''],63:['2026-11-25','2026-12-19']}};
 const MES_NM3=1.155, MES_PM3=0.39, MES_KM3=0.09;   // typical MES test (median of 13 Hill Labs samples, 16 Oct 2023 left out) – kg per m³
-let MES={block:'gv1', sel:null, data:null, loading:false, err:'', sending:false, sent:'', ck:{}, list:[]};
+let MES={block:'gv1', un:null, unMsg:'', sel:null, data:null, loading:false, err:'', sending:false, sent:'', ck:{}, list:[]};
 try{ const b=localStorage.getItem('gvmap.mesblock'); if(b&&MES_FARM[b]) MES.block=b; }catch(e){}
 const mesSeason=d=>{ const y=+d.slice(0,4), m=+d.slice(5,7); return m>=7?y+'-'+String(y+1).slice(2):(y-1)+'-'+String(y).slice(2); };
 const mesToday=()=>pfYmd(new Date());
 const mesDays=(a,b)=>Math.round((new Date(b+'T12:00:00')-new Date(a+'T12:00:00'))/864e5);
 const mesDm=d=>d?new Date(d+'T12:00:00').toLocaleDateString('en-NZ',{weekday:'short',day:'numeric',month:'short'}):'';
 const mesAddD=(d,n)=>pfYmd(new Date(new Date(d+'T12:00:00').getTime()+n*864e5));
-function mesSet(){ const s=(MES.data&&MES.data.settings)||{}; return {max:+s.max||2, gap:+s.gap||28, win:+s.window||5, depth:+s.depth||3.5, loadL:+s.loadL||23000, target:+s.target||600, from:s.appFrom||'10-01', to:s.appTo||'03-31', maxDepth:+s.maxDepth||5}; }
+function mesSet(){ const s=(MES.data&&MES.data.settings)||{}; return {max:+s.max||2, gap:+s.gap||62, win:+s.window||5, depth:+s.depth||3.5, loadL:+s.loadL||23000, target:+s.target||600, from:s.appFrom||'10-01', to:s.appTo||'03-31', maxDepth:+s.maxDepth||5}; }
 function mesEnvLoad(){ if(!MES_URL||MES.envLd) return; MES.envLd=true; fetch(MES_URL+'?action=env').then(r=>r.json()).then(d=>{ MES.env=d&&d.env||null; if(OFTAB==='mes') officeRender(); }).catch(()=>{ MES.envLd=false; }); }
 function mesLoad(){ if(MES.loading) return; mesEnvLoad();
   if(!MES_URL){ MES.data={rows:MES_D.seed.map(r=>({date:r[0],block:r[1],pad:r[2],by:r[3],comment:r[4]})), grazing:MES_GZ_SEED, settings:{}, offline:true}; return; }
@@ -4095,7 +4096,7 @@ function mesFitLabel(path,lx,ly,f0,lines,chars){ const q=path.match(/-?\d+\.\d+ 
   return best.f?best:{f:3.2,rot:false}; }
 // ---- MES: booking several paddocks at once (in the order WasteCo should do them)
 function mesInList(B,n){ return MES.list.findIndex(x=>x.b===B&&x.n===+n); }
-function mesToggle(B,n){ n=+n; const i=mesInList(B,n); MES.sel=n; MES.sent='';
+function mesToggle(B,n){ n=+n; const i=mesInList(B,n); MES.sel=n; MES.sent=''; MES.un=null; MES.unMsg='';
   if(i>=0){ MES.list.splice(i,1); return; }
   const p=mesPad(B,n); if(p.s==='two'||p.s==='wait'){ toast(p.s==='two'?`Paddock ${n} has had both MES applications this season`:`Paddock ${n} had MES ${p.since} days ago – OK again from ${mesDm(p.okFrom)}`); return; }
   MES.list.push({b:B,n}); }
@@ -4113,6 +4114,21 @@ function mesBookingCard(){ const st=mesSet(), R=mesBookingRows(); if(!R.length) 
       <label class="full">Comments for WasteCo<textarea id="mesCom" rows="2" placeholder="e.g. enter off Mayfield Road"></textarea></label>
       ${MES_URL?`<button class="btn" id="mesSend" ${MES.sending||!MES_CHECKS.every(c=>MES.ck[c[0]])?'disabled':''}>${MES.sending?'Sending…':`Send ${R.length} paddock${R.length>1?'s':''} to WasteCo`}</button><small>One email to WasteCo/WasteCo, Eise (LEI) and Dave with the paddocks in this order, a map and the season's loads; each paddock is added to the register.</small>`:''}</div>
     ${MES.sent?`<div class="mesmsg ok">${ESC(MES.sent)}</div>`:''}</div>`; }
+// ---- MES: unbook a paddock (the register moves the row to its Cancelled tab; nobody is emailed)
+function mesUnStart(id){ const r=((MES.data&&MES.data.rows)||[]).find(q=>q.id===id); if(!r) return; MES.unMsg='';
+  MES.un={id,pad:+r.pad,date:r.date,block:r.block,by:STAFF.name||(()=>{ try{ return localStorage.getItem('gvmap.signer')||''; }catch(e){ return ''; } })(),why:'',ok:false,busy:false}; }
+const mesCanUn=r=>!!(r.id&&r.loads==null&&!MES.data.offline);   // actual loads typed in = it has been spread
+function mesUnBtn(r){ return mesCanUn(r)?`<button class="mesun" data-mesun="${ESC(r.id)}">Unbook</button>`:''; }
+function mesUnCard(){ const u=MES.un; if(!u||u.block!==MES.block) return MES.unMsg?`<div class="messel"><div class="mesmsg ok">${ESC(MES.unMsg)}</div></div>`:'';
+  return `<div class="messel" id="mesUnCard"><div class="meshd"><b>Unbook paddock ${u.pad}?</b> <span>booked for ${mesDm(u.date)}</span></div>
+    <div class="meschk"><label><input type="checkbox" id="mesUnOk" ${u.ok?'checked':''}> MES has not gone on this paddock for this booking</label></div>
+    <div class="mesform"><label>Unbooked by<input id="mesUnBy" value="${ESC(u.by)}" placeholder="Your name"></label><label>Reason (optional)<input id="mesUnWhy" value="${ESC(u.why)}" placeholder="e.g. too soon after the last one"></label>
+      <button class="btn" id="mesUnGo" ${u.ok&&!u.busy?'':'disabled'}>${u.busy?'Unbooking…':'Unbook paddock '+u.pad}</button> <button class="btn alt" id="mesUnNo">Keep it</button>
+      <small>This doesn't email anyone. If WasteCo already has this booking, let them know yourself. The booking is kept on the register's Cancelled tab.</small></div></div>`; }
+function mesUnSend(){ const u=MES.un; if(!u||u.busy||!u.ok) return; if(!u.by.trim()) return toast('Enter your name'); u.busy=true; officeRender();
+  fetch(MES_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'cancel',id:u.id,pad:u.pad,date:u.date,by:u.by.trim(),why:u.why.trim()})}).then(r=>r.json())
+    .then(r=>{ u.busy=false; if(r.ok){ MES.data.rows=MES.data.rows.filter(q=>q.id!==u.id); MES.unMsg=`Paddock ${u.pad} is unbooked (was ${mesDm(u.date)}). WasteCo has not been told.`; MES.un=null; mesLoad(); } else toast(r.error||'Could not unbook'); officeRender(); })
+    .catch(()=>{ u.busy=false; toast('No connection – not unbooked'); officeRender(); }); }
 // ---- MES: map picture for the email (built from the same outlines, booked paddocks numbered in order)
 function mesMapSvg(B,list){ const st=mesSet(), own=MES_PADS[B]; let shapes=[], view;
   if(MES_MAP[B]){ const g=MES_D.maps[MES_MAP[B]]; shapes=g.p.map(p=>({n:+p[0],lab:p[0],d:p[1],lx:p[3],ly:p[4]})); }
@@ -4177,25 +4193,30 @@ function officeMES(){
       <div class="mesmsg ${ok?'ok':'bad'}">${msg}</div>
       <div class="mesmsg gz">⏱ ${gz}${g&&!g.none?` <small>(${ESC(g.src)})</small>`:''}</div>
       ${m3?`<div class="mesnums"><div><small>MES at ${st.depth} mm</small><b>${m3} m³</b><small>≈ ${Math.round(m3/(st.loadL/1000)*10)/10} loads of ${st.loadL/1000} m³</small></div><div><small>Nitrogen</small><b>${nha} kg N/ha</b><small>${Math.round(m3*MES_NM3)} kg on this paddock</small></div><div><small>P · K</small><b>${Math.round(MES_PM3*st.depth*10)} · ${Math.round(MES_KM3*st.depth*10)}</b><small>kg/ha</small></div></div>`:''}
+      ${p.cnt?`<div class="mesbkd"><b>Booked this season</b>${mesRows(B).filter(r=>+r.pad===x.n).map((r,k)=>`<span>${k+1} of ${st.max} · ${mesDm(r.date)} ${mesUnBtn(r)}</span>`).join('')}</div>`:''}
 </div>`; }
   const R=mesRows(B).slice().reverse();
   const reg=`<div class="mesreg"><div class="meshd"><b>${ESC(name)} – selections this season</b><span><a href="${MES_SHEET}" target="_blank" rel="noopener">All paddocks done, every season →</a></span></div>
-    ${R.length?`<div class="rowrap"><table class="mest"><tr><th>Date</th><th>Pdk</th><th>No.</th><th>By</th><th>Comment to WasteCo</th></tr>${R.map(r=>{ const all=mesRows(B).filter(q=>+q.pad===+r.pad); return `<tr><td>${mesDm(r.date)}</td><td><b>${r.pad}</b></td><td>${all.indexOf(r)+1} of ${st.max}</td><td>${ESC(r.by||'')}</td><td>${ESC(r.comment||'')}</td></tr>`; }).join('')}</table></div>`:`<p>No MES on ${ESC(name)} yet this season – every MES paddock shows green.</p>`}</div>`;
+    ${R.length?`<div class="rowrap"><table class="mest"><tr><th>Date</th><th>Pdk</th><th>No.</th><th>By</th><th>Comment to WasteCo</th><th></th></tr>${R.map(r=>{ const all=mesRows(B).filter(q=>+q.pad===+r.pad); return `<tr><td>${mesDm(r.date)}</td><td><b>${r.pad}</b></td><td>${all.indexOf(r)+1} of ${st.max}</td><td>${ESC(r.by||'')}</td><td>${ESC(r.comment||'')}</td><td>${mesUnBtn(r)}</td></tr>`; }).join('')}</table></div>`:`<p>No MES on ${ESC(name)} yet this season – every MES paddock shows green.</p>`}</div>`;
   return `<div class="ofbd mes">
     <div class="mesblk">${MES_BLOCKS.map(b=>`<button data-mesb="${b[0]}" class="${b[0]===B?'on':''}">${b[1]}${b[0]==='gv4'?' <small>grazing pilot</small>':''}</button>`).join('')}</div>
     ${MES.data.offline||!MES_URL?`<div class="rostat wrn">● Preview: showing the Clappia history up to 23 Nov 2026. New selections can't be sent until the MES register's web app is connected.</div>`:''}${MES.err?`<div class="rostat bad">● ${ESC(MES.err)}</div>`:''}
     <div class="mesk"><div><small>${ESC(name)} MES paddocks</small><b>${S.length}</b><small>${Math.round(ha*10)/10} ha</small></div><div><small>Open this season</small><b style="color:#1b5e20">${kAvail}</b><small>not red</small></div><div><small>Go now</small><b style="color:#2e7d32">${kNow}</b><small>green paddocks</small></div><div><small>N at ${st.depth} mm</small><b>${nha}</b><small>kg N/ha (typical MES)</small></div></div>
     <div class="mestop">${mesCondCard()}${mesProgCard()}</div>
-    ${key}${mapH}${listChips}${mesBookingCard()}${selH}${reg}
+    ${key}${mapH}${listChips}${mesBookingCard()}${selH}${mesUnCard()}${reg}
     <p class="mesfoot">Rules: work through 1st-priority paddocks first · max ${st.max} per paddock per season, ${st.gap}+ days apart · load within ${st.win} days after grazing. <a href="${MES_INFO}" target="_blank" rel="noopener">MES Application Info page</a> · <a href="${MES_SHEET}" target="_blank" rel="noopener">MES register</a></p></div>`;
 }
 function mesWire(panel){
-  panel.querySelectorAll('[data-mesb]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); MES.block=b.dataset.mesb; MES.sel=null; MES.sent=''; mesFit=false; try{ localStorage.setItem('gvmap.mesblock',MES.block); }catch(x){} officeRender(); });
+  panel.querySelectorAll('[data-mesb]').forEach(b=>b.onclick=e=>{ e.stopPropagation(); MES.block=b.dataset.mesb; MES.sel=null; MES.sent=''; MES.un=null; MES.unMsg=''; mesFit=false; try{ localStorage.setItem('gvmap.mesblock',MES.block); }catch(x){} officeRender(); });
   panel.querySelectorAll('[data-mesp]').forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); mesToggle(MES.block,b.dataset.mesp); officeRender(); }));
   panel.querySelectorAll('[data-mesrm]').forEach(b=>b.onclick=e=>{ e.preventDefault(); MES.list.splice(+b.dataset.mesrm,1); officeRender(); });
   panel.querySelectorAll('[data-mesup]').forEach(b=>b.onclick=e=>{ e.preventDefault(); const k=+b.dataset.mesup; const t=MES.list[k]; MES.list[k]=MES.list[k-1]; MES.list[k-1]=t; officeRender(); });
   panel.querySelectorAll('[data-mesclr]').forEach(b=>b.onclick=e=>{ e.preventDefault(); MES.list=[]; MES.sel=null; officeRender(); });
   panel.querySelectorAll('[data-mesck]').forEach(c=>c.onchange=()=>{ MES.ck[c.dataset.mesck]=c.checked; const s=document.getElementById('mesSend'); if(s) s.disabled=MES.sending||!MES_CHECKS.every(k=>MES.ck[k[0]]); });
+  panel.querySelectorAll('[data-mesun]').forEach(b=>b.onclick=e=>{ e.preventDefault(); e.stopPropagation(); mesUnStart(b.dataset.mesun); officeRender(); const c=document.getElementById('mesUnCard'); if(c) c.scrollIntoView({block:'center'}); });
+  const uo=document.getElementById('mesUnOk'); if(uo){ const u=MES.un, go=document.getElementById('mesUnGo'); uo.onchange=()=>{ u.ok=uo.checked; go.disabled=!u.ok||u.busy; };
+    document.getElementById('mesUnBy').oninput=e=>{ u.by=e.target.value; }; document.getElementById('mesUnWhy').oninput=e=>{ u.why=e.target.value; };
+    go.onclick=e=>{ e.preventDefault(); mesUnSend(); }; document.getElementById('mesUnNo').onclick=e=>{ e.preventDefault(); MES.un=null; officeRender(); }; }
   const s=document.getElementById('mesSend'); if(s) s.onclick=mesSend; }
 async function mesSend(){ if(MES.sending||!MES_URL||!MES.list.length) return; const by=(document.getElementById('mesBy').value||'').trim(), date=document.getElementById('mesDate').value, com=(document.getElementById('mesCom').value||'').trim();
   if(!by) return toast('Enter your name'); if(!date) return toast('Pick a date'); if(!MES_CHECKS.every(c=>MES.ck[c[0]])) return toast('Tick all four checks first'); if(!mesInWin(date,mesSet())) return toast('MES can only go on between 1 Oct and 31 Mar');
@@ -4204,7 +4225,7 @@ async function mesSend(){ if(MES.sending||!MES_URL||!MES.list.length) return; co
   for(const b of blocks){ const png=await mesMapPng(b,MES.list.filter(x=>x.b===b)); if(png) maps.push({block:b,name:MES_BLOCKS.find(x=>x[0]===b)[1],png:png.split(',')[1]}); }
   const items=R.map(r=>({block:r.b,blockName:r.name,farm:r.farm,pad:r.n,ha:r.ha}));
   fetch(MES_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'addMany',items,date,by,comment:com,checks:MES_CHECKS.filter(c=>MES.ck[c[0]]).map(c=>c[1]).join('; '),maps,source:'GV1 dashboard'})}).then(r=>r.json())
-    .then(r=>{ MES.sending=false; if(r.ok){ R.forEach(x=>MES.data.rows.push({date,block:x.b,pad:x.n,by,comment:com})); MES.sent=`Sent – paddock${R.length>1?'s':''} ${R.map(x=>x.n).join(', ')} emailed to WasteCo in that order and added to the register.`; MES.list=[]; MES.ck={}; try{ localStorage.setItem('gvmap.signer',by); }catch(e){} } else toast(r.error||'Could not send'); officeRender(); })
+    .then(r=>{ MES.sending=false; if(r.ok){ R.forEach(x=>MES.data.rows.push({date,block:x.b,pad:x.n,by,comment:com})); MES.sent=`Sent – paddock${R.length>1?'s':''} ${R.map(x=>x.n).join(', ')} emailed to WasteCo in that order and added to the register.`; MES.list=[]; MES.ck={}; try{ localStorage.setItem('gvmap.signer',by); }catch(e){} mesLoad(); } else toast(r.error||'Could not send'); officeRender(); })
     .catch(()=>{ MES.sending=false; toast('No connection – not sent'); officeRender(); }); }
 
 // ---- Cultivation whiteboard (same columns and key as the "Cultivation Board Template" sheet)
