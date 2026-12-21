@@ -4227,8 +4227,9 @@ const cwDm=d=>{ const x=new Date(d+'T12:00:00'); return x.getDate()+' '+x.toLoca
 // Guide times only (weather dependent): first cultivation within 7 days of spraying, second pass within 3 days of that, drilled 2 days after
 const CW_GAP={first:7,second:3,drill:2};
 const CW_STAGE=[['first','First cultivation',['subsoil','disc','plough']],['second','Second pass',['ph1','terra','level']],['drill','Drilling',['oats','grass','beet','other']]];
-// Default withholding days by spray product. null = Dave hasn't set it yet, so the days are still typed on the paddock
-const CW_WHP_DEF={Glyphosate:null};
+// Default withholding days by spray product, filled in when the box is empty and still changeable on each paddock.
+// Glyphosate 3: the Roundup Ultramax and Ravensdown G360 labels say wait 3 days before grazing or cultivating where perennial weeds are present (1 day for annual weeds)
+const CW_WHP_DEF={Glyphosate:3};
 const CW_JOB={spray0:'Spraying',subsoil:'Subsoiling',disc:'Discing',plough:'Ploughing',ph1:'Power harrowing',terra:'Terra-discing',level:'Levelling',drain:'Drain ploughing',bfDone:'Base fert',ph2:'2nd power harrow',oats:'Drilling oats',grass:'Drilling grass',beet:'Drilling beet',other:'Other drilling',sd1Done:'1st side dressing',sd2Done:'2nd side dressing',sp1:'1st spray',sp2:'2nd spray',sp3:'3rd spray'};
 // Where a paddock is in spray → first cultivation → second pass → drilling, and when the next step is due
 function cwPlan(r){ const td=ymdL(new Date()), sp=r.c.spray0||'', spk=cwStK(sp);
