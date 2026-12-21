@@ -3238,7 +3238,7 @@ function mtBtn(t){
   if(t[3]==='auto') return t[0]==='effck'?`<button class="btn alt mtb" data-tab="ck">Checklist</button><button class="btn alt mtb" data-mtnr="1">Not run today</button>`
                                           :t[0]==='effboard'?`<button class="btn alt mtb" data-tab="eb">Effluent board</button><button class="btn alt mtb" data-mt="effboard" data-note="no shifts this week">No shifts this week</button>`:`<button class="btn alt mtb" data-tab="${t[4]}">${{ck:'Effluent checklist',eq:'Effluent quiz',et:'Training form',eb:'Effluent board',jb:'Jobs to do',ro:'Roster',cw:'Cultivation whiteboard'}[t[4]]||'Open'}</button>`;
   if(t[0]==='planrev') return `<button class="btn mtb" data-prf="1">📝 Review form</button>`;
-  if(t[0]==='effsample') return `${docLink('loading','📄 Info ↗')} <button class="btn mtb" data-mt="effsample" data-note="samples collected">✓ Samples collected</button>`;
+  if(t[0]==='effsample') return `${docLink('loading','📄 Info ↗')} <button class="btn alt mtb" data-tab="ck">Load test</button> <button class="btn mtb" data-mt="effsample" data-note="samples collected">✓ Samples collected</button>`;
   if(t[0]==='jobs') return `<button class="btn alt mtb" data-tab="jb">Jobs to do</button><label class="btn alt mtb" title="Photo of your own jobs list instead">📷<input type="file" accept="image/*" capture="environment" data-mtph="jobs" hidden></label>`;
   if(t[0]==='roster') return `<button class="btn alt mtb" data-tab="ro">Roster</button><label class="btn alt mtb" title="Photo of your own roster instead">📷<input type="file" accept="image/*" capture="environment" data-mtph="roster" hidden></label>`;
   if(t[0].startsWith('ph_')) return `<label class="btn mtb">📷 Photo<input type="file" accept="image/*" capture="environment" data-mtph="${t[0]}" hidden></label><button class="btn alt mtb" data-tab="eb">Effluent board</button>`;
@@ -3260,7 +3260,7 @@ function officeTasks(){
       <i class="mtbar"><i style="width:${cur&&cur.pct!=null?cur.pct:0}%"></i><u style="left:${MT_TARGET}%"></u></i></div>
      <div class="mthist">${hist.length?hist.map(h=>`<div><small>${h[0]}</small><b class="${pctCls(h[1])}">${h[1]}%</b></div>`).join(''):'<small>Monthly history builds up from here – scoring started '+dshort(MT_START)+'.</small>'}</div></div>
    <div style="display:flex;gap:8px;align-items:center;margin:8px 0"><b style="font-size:12px;color:#5b6b55">RECORDING AS</b>${signerSel('mtName')}<input id="mtOther" placeholder="Your name" maxlength="80" style="display:none;flex:1"></div>
-   ${linerCard()}${testUploads()}
+   ${linerCard()}
    <p class="note" style="margin:0 0 6px"><small class="mtlv">live</small> jobs are working and count toward the score. <small class="mtms">measured – not scored</small> jobs are tracked but left out of the score. <small class="mtph">placeholder</small> jobs are shown so you can see what's coming (“extract from DB” = the data will come straight from the farm database) – they aren't scored until they're set up properly. A daily job counts once the day is over, a weekly job once Sunday has passed, a monthly job at month end. Doing a job late in its day/week/month still counts; skipping it lowers the score.</p>
    ${['D','W','M','A','Y'].map(f=>`<table class="mtt"><tr><th>${MTF[f]}</th><th>${f==='Y'?'Status':'This '+(f==='D'?'day':f==='W'?'week':f==='M'?'month':'–')}</th><th>Last done</th><th>Month</th><th></th></tr>${(f==='Y'?MT.filter(t=>t[2]==='Y').sort((a,b)=>mtDues(a).find(d=>d>new Date())-mtDues(b).find(d=>d>new Date())):MT.filter(t=>t[2]===f)).map(row).join('')}</table>`).join('')}
    <p class="note">Every job is recorded on the "Management tasks log" tab of the GV1 Farm Management sheet (photos in the Farm task photos folder).</p></div>`;
@@ -3273,27 +3273,18 @@ function linerCard(){ const L=ENV&&ENV.liners, life=(L&&L.linerLifeMilkings)||25
   return `<div style="margin:10px 0"><div class="ckh">Milking liners <small>(replace every ${life.toLocaleString('en-NZ')} milkings – worked out from the cows in milk on the grazing board)</small></div>
    <div class="ckl ${st[0]}">${st[1]}</div>${facts?`<p class="note" style="margin:4px 0">${facts}</p>`:''}
    <div style="display:flex;gap:8px;align-items:flex-end;flex-wrap:wrap;margin:6px 0"><label class="field" style="margin:0">Date liners changed<input id="lnDate" type="date" value="${ymdL(new Date())}" max="${ymdL(new Date())}"></label><button class="btn" type="button" id="lnGo">Record liners changed</button></div></div>`; }
-const TESTS=[['BucketTest','Bucket rate test',[['depthMm','Application depth (mm)','n',1],['rateMmHr','Application rate (mm/hr)','n',1],['withinConsent','Within consent limits?','yn',1],['notes','Notes','t',0]],'Photo of the test (optional)','image/*'],
-  ['NutrientLoading','Effluent load test',[['notes','Notes','t',0]],'Lab sheet – photo or PDF','image/*,application/pdf']];
-function testUploads(){ const today=ymdL(new Date());
-  return `<div class="ckh">Upload a test <small>(saved to the farm database's Compliance tabs)</small></div><div style="display:grid;gap:10px;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));margin-bottom:10px">${TESTS.map(([k,lab,fs,fl,acc])=>`<form class="ckf" data-ts="${k}" autocomplete="off"><b>${lab}</b>
-   <label class="field">Date<input name="date" type="date" value="${today}" max="${today}" required></label>
-   ${fs.map(([fk,lb,t,req])=>t==='yn'?`<label class="field">${lb}<select name="${fk}" ${req?'required':''}><option value="">–</option><option>Yes</option><option>No</option></select></label>`:t==='n'?`<label class="field">${lb}<input name="${fk}" type="number" step="any" min="0" inputmode="decimal" ${req?'required':''}></label>`:`<label class="field">${lb}<textarea name="${fk}" rows="2" maxlength="2000"></textarea></label>`).join('')}
-   <label class="field">${fl}<input name="file" type="file" accept="${acc}" ${k==='NutrientLoading'?'required':''}></label>
-   <button class="btn" type="submit">Save ${lab.toLowerCase()}</button></form>`).join('')}</div>`; }
+// Tests saved to the farm database's Compliance tabs (bucket rate tests, nutrient loading) through the Apps Script 'comprec' action.
+// Entered on the Effluent checklist tab: the bucket test calculator and the effluent load test box (moved there 21 Dec 2026).
+function dbTest(kind,name,date,fields,file){ const post=b=>fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b)}).then(x=>x.json());
+  const send=data=>post({action:'comprec',farm:META.name,kind,name,date,fields,file:data||''});
+  if(!file) return send('');
+  if(file.type==='application/pdf'){ if(file.size>8e6) return Promise.reject(new Error('That PDF is over 8 MB'));
+    return new Promise((ok,bad)=>{ const r=new FileReader(); r.onload=()=>ok(r.result); r.onerror=()=>bad(new Error('Could not read that file')); r.readAsDataURL(file); }).then(send); }
+  return shrinkPhoto(file).catch(()=>{ throw new Error('Could not read that photo'); }).then(send); }
 function linWire(root){
   const post=b=>fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(b)}).then(x=>x.json());
   const g=root.querySelector('#lnGo'); if(g) g.onclick=e=>{ e.stopPropagation(); const name=mtWho('tab'); if(!name) return; const date=root.querySelector('#lnDate').value; if(!date) return toast('Pick the date');
     toast('Saving…'); post({action:'liner',farm:META.name,name,date}).then(x=>{ if(!x.ok) return toast(x.error||'Could not save'); ENV.liners=x.liners; toast('Liner change recorded ✓'); officeRender(); }).catch(()=>toast('No connection – not saved')); };
-  root.querySelectorAll('form[data-ts]').forEach(f=>f.oninput=()=>{ window._tsDirty=true; });   // the 10-minute refresh leaves a half-filled test alone
-  root.querySelectorAll('form[data-ts]').forEach(f=>f.onsubmit=e=>{ e.preventDefault(); const name=mtWho('tab'); if(!name) return;
-    const k=f.dataset.ts, t=TESTS.find(x=>x[0]===k), fd=new FormData(f), fields={}; t[2].forEach(([fk])=>{ const v=String(fd.get(fk)||'').trim(); if(v) fields[fk]=v; });
-    const file=f.querySelector('input[type=file]').files[0], btn=f.querySelector('button[type=submit]');
-    const send=data=>{ btn.disabled=true; toast(data?'Uploading…':'Saving…'); post({action:'comprec',farm:META.name,kind:k,name,date:fd.get('date'),fields,file:data||''})
-      .then(x=>{ btn.disabled=false; if(!x.ok) return toast(x.error||'Could not save'); toast(t[1]+' saved ✓'); f.reset(); window._tsDirty=false; }).catch(()=>{ btn.disabled=false; toast('No connection – not saved'); }); };
-    if(!file) return send('');
-    if(file.type==='application/pdf'){ if(file.size>8e6) return toast('That PDF is over 8 MB'); const r=new FileReader(); r.onload=()=>send(r.result); r.onerror=()=>toast('Could not read that file'); r.readAsDataURL(file); }
-    else shrinkPhoto(file).then(send).catch(()=>toast('Could not read that photo')); });
 }
 // The Management tasks score for this month and the two before, sent at most hourly from a signed-in dashboard (21 Dec 2026),
 // so the farm consultant's report in the farm database can use it (section 7) – the score is only worked out here.
@@ -3528,11 +3519,28 @@ function officeChecklistMain(){
        <label>Test run time (minutes)<input id="bkT" type="number" inputmode="decimal" value="10"></label>
        <label style="grid-column:1/-1">Amount in each container (mL) – separate with commas<input id="bkV" inputmode="decimal" placeholder="e.g. 25, 30, 22, 28"></label></div>
      <div id="bkR" class="pfnote">Enter the readings to work out the rate.</div>
-     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font-size:12px;color:#5b6b55">TESTED BY</b>${signerSel('bkName',true)}<button class="btn" id="bkUse" type="button" disabled>Save bucket test &amp; use this rate</button></div></details>
+     <label class="field">Photo of the test <small>(optional)</small><input id="bkPh" type="file" accept="image/*"></label>
+     <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font-size:12px;color:#5b6b55">TESTED BY</b>${signerSel('bkName',true)}<button class="btn" id="bkUse" type="button" disabled>Save bucket test &amp; use this rate</button></div>
+     <p class="note" style="margin:4px 0 0">Saving also records the test in the farm database (Compliance → Bucket rate tests).</p></details>
    <table class="calc">${CALC_F.map(([l,k,lab,u,f])=>`<tr class="${k?'':'out'}"><td class="cl">${l}</td><td>${lab}${f?`<small>${f}</small>`:''}</td><td>${k?`<input name="c_${k}" type="number" inputmode="decimal" step="any" value="${ESC(cal[k]??(k==='rate'?4.5:k==='lines'?3:''))}" placeholder="${k==='podrate'?'= A':''}">`:`<b data-calc="${l}">${fmt(cv[l])}</b>`}</td><td class="cu">${u}</td></tr>`).join('')}</table>
-   <button class="btn alt" id="ckSave" type="button" style="width:100%;margin:8px 0 4px">Save system details only</button></form>`;
+   <button class="btn alt" id="ckSave" type="button" style="width:100%;margin:8px 0 4px">Save system details only</button></form>
+  <form id="ltF" class="ckf" autocomplete="off"><div class="ckh">🧪 Effluent load test <small>(nutrient loading – compliance calendar)</small></div>
+   <p class="note">Once the lab results are back, save the lab sheet here. It goes to the farm database (Compliance → Nutrient loading) and ticks “Effluent samples collected” on Management tasks. ${docLink('loading','📄 Info ↗')}</p>
+   <label class="field">Date the samples were taken<input name="date" type="date" value="${ymdL(new Date())}" max="${ymdL(new Date())}" required></label>
+   <label class="field">Lab sheet – photo or PDF<input name="file" type="file" accept="image/*,application/pdf" required></label>
+   <label class="field">Notes<textarea name="notes" rows="2" maxlength="2000"></textarea></label>
+   <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font-size:12px;color:#5b6b55">TESTED BY</b>${signerSel('ltName',true)}<button class="btn" id="ltGo" type="submit">Save load test</button></div></form>`;
 }
+function ltWire(){ const f=document.getElementById('ltF'); if(!f) return; f.addEventListener('input',()=>{ window._ckDirty=true; });
+  f.onsubmit=e=>{ e.preventDefault(); const name=signerName('ltName',''); if(!name||name==='__other') return toast('Choose who did the test');
+    const file=f.file.files[0]; if(!file) return toast('Add the lab sheet'); const b=document.getElementById('ltGo'), date=f.date.value, notes=f.notes.value.trim();
+    b.disabled=true; b.textContent='Saving…';
+    dbTest('NutrientLoading',name,date,notes?{notes}:{},file).then(x=>{ if(!x.ok) throw new Error(x.error||'Could not save');
+      return fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'task',farm:META.name,id:'effsample',tname:'Effluent samples collected for nutrient loading tests',name,note:`load test lab sheet saved (samples ${date})`})}).then(y=>y.json()); })
+     .then(y=>{ if(y&&y.tasks&&ENV) ENV.tasks=y.tasks; toast('Effluent load test saved ✓'); window._ckDirty=false; officeRender(); })
+     .catch(err=>{ b.disabled=false; b.textContent='Save load test'; toast(err&&err.message||'No connection – not saved'); }); }; }
 function ckWire(){
+  ltWire();
   const f=document.getElementById('ckF'); if(!f) return;
   const guide=()=>{ const sm=ENV&&ENV.sm!=null?ENV.sm:null, bd=sm!=null?podBand(sm):POD_BANDS.find(x=>x[3].replace('Field capacity','99.3%+')===f.beacon.value), gm=sm!=null?podMin(sm):null, el=document.getElementById('ckGuide'), v=parseFloat(f.pod.value);
     const rate=parseFloat((f.c_rate||{}).value), mm=podMm(isNaN(v)?gm:v,rate);
@@ -3550,7 +3558,10 @@ function ckWire(){
     f.c_rate.value=r.rate; f.bucket.value=ymdL(new Date()); window._ckDirty=true; guide(); depth(); recalc(); bu.disabled=true; bu.textContent='Saving…';
     const c=calc(); fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'effcalc',farm:META.name,calc:c,name})}).then(x=>x.json()).then(x=>{ if(x.ok&&ENV) ENV.calc=x.calc||c;
       return fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'task',farm:META.name,id:'bucket',tname:'Bucket test of the effluent application rate',name,note:`${r.rate} mm/hr – ${r.n} containers (${r.V.join(', ')} mL), ${r.D} mm opening, ${r.T} min`})}).then(y=>y.json()); })
-     .then(y=>{ if(y&&y.tasks&&ENV) ENV.tasks=y.tasks; bu.textContent='Saved ✓'; toast(`Bucket test saved – application rate now ${r.rate} mm/hr`); }).catch(()=>{ bu.disabled=false; bu.textContent='Save bucket test & use this rate'; toast('No connection – not saved'); }); };
+     .then(y=>{ if(y&&y.tasks&&ENV) ENV.tasks=y.tasks; bu.textContent='Saved ✓'; toast(`Bucket test saved – application rate now ${r.rate} mm/hr`);
+       const ph=(document.getElementById('bkPh')||{}).files, pf=ph&&ph[0];
+       dbTest('BucketTest',name,ymdL(new Date()),{depthMm:String(r.avg),rateMmHr:String(r.rate),withinConsent:r.rate<=10?'Yes':'No',notes:`Average depth ${r.avg} mm in a ${r.T} min test – ${r.n} containers (${r.V.join(', ')} mL), ${r.D} mm opening`},pf)
+        .then(x=>{ if(!x.ok) toast('Saved on the dashboard, but not in the farm database yet: '+(x.error||'try again later')); }).catch(err=>toast('Saved on the dashboard, but not in the farm database: '+(err&&err.message||'no connection'))); }).catch(()=>{ bu.disabled=false; bu.textContent='Save bucket test & use this rate'; toast('No connection – not saved'); }); };
   const warn=()=>{ document.getElementById('ckWarn').style.display=[...f.querySelectorAll('input[type=radio]:checked')].some(x=>x.value==='No')?'':'none'; };
   const calc=()=>{ const c={}; CALC_F.forEach(([l,k])=>{ if(k) c[k]=f['c_'+k].value.trim(); }); c.leak=f.leak.value; c.bucket=f.bucket.value; return c; };
   const recalc=()=>{ const v=calcVals(calc()); f.querySelectorAll('[data-calc]').forEach(b=>{ const x=v[b.dataset.calc==='undefined'?'':b.dataset.calc]; b.textContent=x==null||!isFinite(x)?'–':(Math.round(x*10)/10).toLocaleString('en-NZ'); }); };
