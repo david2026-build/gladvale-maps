@@ -932,7 +932,7 @@ details.xnote{margin:4px 0 6px}details.xnote>summary{cursor:pointer;color:#5b6b5
 .office .effsub button.on .ckb{background:rgba(255,255,255,.92)}
 @media(max-width:600px){.office .effsub{grid-template-columns:repeat(2,1fr)}}
 .ckf .elnk{white-space:nowrap;font-size:12px;color:#1a5fb4;text-decoration:none;border:1px solid #b8cbe6;border-radius:10px;padding:1px 7px;margin-left:4px}
-.etr .twrn{color:#b26a00;font-weight:600}.effdue{margin:4px 0 2px;font-size:12px;line-height:1.45}.effdue .twrn{color:#b26a00;font-weight:600}.effdue small{color:#666}
+.etr .twrn{color:#b26a00;font-weight:600}.effdue{margin:4px 0 2px;font-size:12px;line-height:1.45}.etrm{font-size:11px;padding:2px 8px;border:1px solid #c62828;color:#c62828;background:#fff;border-radius:6px;cursor:pointer}.etrmbox{margin:6px 0;padding:8px 10px;border:2px solid #c62828;border-radius:8px;background:#fff5f5;font-size:13px}.etrmbox .field{display:block;margin:4px 0}.etrmbox .field input,.etrmbox .field select{width:100%;max-width:280px}.effdue .twrn{color:#b26a00;font-weight:600}.effdue small{color:#666}
 .etr .eallst{margin:4px 0 10px;padding:8px 10px;border-radius:8px;background:#fff4e5;border:1px solid #ffcc80;color:#8a5000;font-size:13px}.etr .eallst.ok{background:#e8f5e9;border-color:#a5d6a7;color:#1b5e20}
 .ckf .etph{margin:10px 0;padding:10px;border:1px dashed #b7c7bb;border-radius:10px;background:#f8fbf9}.ckf .etph small{color:#666}.ckf .etph label{margin-top:6px;display:inline-block}.ckf .etph img{display:block;max-width:220px;max-height:220px;margin-top:8px;border-radius:8px}
 .ckf .eallbox{background:#fff8e1;border:1px solid #ffe082;border-radius:8px;padding:8px}
@@ -2293,13 +2293,16 @@ function effTrainSection(){
   const due=T.trainDue?f(T.trainDue):'31 July', me=T.monthEnd?f(T.monthEnd):'month end', mon=new Date().toLocaleDateString('en-NZ',{month:'long'});
   const tCell=p=>p.trainState==='done'?`<span class="tok">✓ ${f(p.train)}</span>`:p.trainState==='due'?`<span class="twrn">${f(p.train)} · next due by ${due}</span>`:`<span class="tbad">${p.train?f(p.train)+' – overdue':'not done'}</span>`;
   const qCell=p=>p.quizState==='done'?`<span class="tok">✓ ${mon} passed</span>`:p.quizState==='due'?`<span class="twrn">due by ${me}</span>`:`<span class="tbad">${p.quiz&&!p.passed?`not passed (${p.score}/${p.outOf})`:'not done'}</span>`;
-  const rows=T.people.map(p=>`<tr><td>${ESC(p.name)}</td><td>${tCell(p)}</td><td>${qCell(p)}</td><td>${p.ok?'<span class="tok">✓ compliant</span>':`<span class="tbad">✕ ${p.why||'not compliant'}</span>`}</td></tr>`).join('');
+  const nCell=p=>p.trainState==='needed'?'<span class="tbad">now</span>':p.trainState==='due'?`<span class="twrn">by ${f(p.retrainBy||T.trainDue)}</span>`:p.retrainFrom?`${f(p.retrainFrom)} – ${f(p.retrainBy)}`:'–';
+  const rows=T.people.map(p=>`<tr><td>${ESC(p.name)}</td><td>${tCell(p)}</td><td>${nCell(p)}</td><td>${qCell(p)}</td><td>${p.ok?'<span class="tok">✓ compliant</span>':`<span class="tbad">✕ ${p.why||'not compliant'}</span>`}</td><td><button class="etrm" type="button" data-effrm="${ESC(p.name)}" title="Contract milker only – for staff who have left">Remove</button></td></tr>`).join('');
+  const rmd=(T.removed||[]).map(r=>`${ESC(r.name)} (${f(r.date)}, by ${ESC(r.by)})`).join(', ');
   return `<div class="etr"><div class="ckh">Staff effluent training</div>
    <p style="margin:4px 0 8px;font-size:13px;color:#555"><b>Training form:</b> once a year for everyone who runs the effluent system – due by <b>31 July</b> (trainer signs them off, photo with ID). <b>Effluent quiz:</b> every staff member, <b>every month</b> by month end (all ${EFF_QUIZ.length} correct). Both are saved here, saved as a PDF in Drive (${ESC((T.folder)||'Effluent training and quizzes')}) and emailed to the staff member, Dave and Jono. <b>Running the system:</b> the person operating it must have a training form on file and have passed the quiz in the last month (${T.grace||7} days' grace) – the daily checklist checks this.</p>${effDueList()}
    <div class="eallst ${T.allStaff?'ok':''}">${T.allStaff?`✓ ${ESC(T.allStaff.name)} (contract milker) confirmed on ${f(T.allStaff.date)} that all staff on farm have done the ${mon} quiz`:`● Waiting for the contract milker to confirm that all staff on farm have done the ${mon} quiz (tick box on their own quiz) – due by ${me}`}</div>
    <div class="btns"><button class="btn" id="etQuiz">✅ Effluent quiz</button><button class="btn" id="etTrain">📝 Effluent training form</button></div>
-   <table class="etab"><tr><th>Staff member</th><th>Training form (yearly)</th><th>Quiz (${mon})</th><th>Status</th></tr>${rows||'<tr><td colspan="4">No training records yet</td></tr>'}</table>
-   <small style="color:#888">Compliant = training form done for the year to 31 July (last year's still counts until this 31 July) and the quiz passed this month or last month (until this month ends). Earlier Google Form results aren't included.</small></div>`; }
+   <table class="etab"><tr><th>Staff member</th><th>Training form (yearly)</th><th>Next training form</th><th>Quiz (${mon})</th><th>Status</th><th></th></tr>${rows||'<tr><td colspan="6">No training records yet</td></tr>'}</table>
+   <div id="etRm" class="etrmbox" style="display:none"></div>${rmd?`<small style="color:#888;display:block;margin:2px 0 4px">Removed from the list: ${rmd}</small>`:''}
+   <small style="color:#888">Compliant = training form done for the year to 31 July (last year's still counts until this 31 July) and the quiz passed this month or last month (until this month ends). Earlier Google Form results aren't included. Next training form = during the next season (1 Aug – 31 Jul) after the last one. Staff who leave can be removed by the contract milker with their code; a new training form puts them back.</small></div>`; }
 function effFormHTML(){
   const ppl=(window._ppl||[]).map(p=>p.name), opt=n=>`<option>${ESC(n)}</option>`, today=ymdL(new Date());
   const who=(id,lab)=>`<label class="field">${lab}<input name="${id}" list="etPpl" required autocomplete="off"></label>`;
@@ -2327,10 +2330,27 @@ function effFormHTML(){
     <label class="ckq ckbx disc"><input type="checkbox" name="agree" required> <span>${EFF_DISC.replace('By submitting this form, I agree','By submitting this quiz, I agree that I have completed the Effluent Training Form relevant to my farm, and I agree')}</span></label>
     <div id="etAllRow" style="display:none"><label class="ckq ckbx eallbox"><input type="checkbox" name="allstaff"> <span><b>Contract milker:</b> I have ensured that all staff on farm have completed the effluent quiz this month. <small>(This is what ticks off the monthly quiz on Management tasks.)</small></span></label></div>
     <div class="btns"><button class="btn" type="submit">Submit quiz</button></div></form>`; }
+// Remove a staff member who has left from the effluent training list – contract milker only, confirmed with their code (Kaleb's suggestion, Dec 2026)
+function effRmOpen(panel,name){ const box=panel.querySelector('#etRm'); if(!box) return;
+  const draw=()=>{ const ms=(window._ppl||[]).filter(p=>/milker/i.test(p.role||''));
+    box.innerHTML=`<b>Remove ${ESC(name)} from the ${ESC(META.name)} effluent staff list?</b><div style="color:#555;margin:2px 0 6px">For staff who have left. Only the contract milker can do this. ${ESC(name)} won't be able to run the effluent system until they complete a new training form.</div>
+      <label class="field">Contract milker<select id="etRmBy">${ms.length?ms.map(p=>`<option>${ESC(p.name)}</option>`).join(''):'<option value="">No contract milker found on the Contact Us page</option>'}</select></label>
+      <label class="field">Contract milker's code<input id="etRmPin" type="password" inputmode="numeric" autocomplete="off" maxlength="8"></label>
+      <label class="field">Reason (optional)<input id="etRmWhy" maxlength="200" placeholder="e.g. left the farm"></label>
+      <div class="btns"><button class="btn" id="etRmGo" type="button" style="background:#c62828">Remove ${ESC(name)}</button><button class="btn alt" id="etRmNo" type="button">Cancel</button></div>`;
+    box.style.display='block'; box.scrollIntoView({block:'nearest'});
+    box.querySelector('#etRmNo').onclick=()=>{ box.style.display='none'; box.innerHTML=''; };
+    box.querySelector('#etRmGo').onclick=()=>{ const by=box.querySelector('#etRmBy').value, pin=box.querySelector('#etRmPin').value.trim(); if(!by) return toast('No contract milker found'); if(!pin) return toast('Enter the contract milker\'s code');
+      const g=box.querySelector('#etRmGo'); g.disabled=true; g.textContent='Removing…';
+      fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'effremove',farm:META.name,person:name,by,pin,reason:box.querySelector('#etRmWhy').value.trim()})}).then(r=>r.json()).then(r=>{
+        if(!r.ok){ g.disabled=false; g.textContent='Remove '+name; return toast(r.error||'Could not remove'); }
+        if(ENV&&r.efftrain) ENV.efftrain=r.efftrain; toast(name+' removed from the staff list'); officeRender(); }).catch(()=>{ g.disabled=false; g.textContent='Remove '+name; toast('No connection – not removed'); }); }; };
+  if(typeof loadPeople==='function') loadPeople(draw); else draw(); }
 function effWire(panel){
   const go=k=>{ window._etDirty=false; OFTAB=k; try{ localStorage.setItem('gvmap.oftab',k); localStorage.setItem('gvmap.effsub',k); }catch(e){} officeRender(); panel.scrollTop=0; };
   const t=panel.querySelector('#etTrain'), q=panel.querySelector('#etQuiz'), bk=panel.querySelector('#etBack');
   if(t) t.onclick=()=>go('et'); if(q) q.onclick=()=>go('eq'); if(bk) bk.onclick=()=>go('ck');
+  panel.querySelectorAll('[data-effrm]').forEach(b=>b.onclick=()=>effRmOpen(panel,b.dataset.effrm));
   const f=panel.querySelector('#etF'); if(!f) return; f.addEventListener('input',()=>{ window._etDirty=true; });
   let photo=null; const pi=f.querySelector('#etPhoto'), pv=f.querySelector('#etPrev');
   if(pi) pi.onchange=()=>{ if(!pi.files[0]) return; shrinkPhoto(pi.files[0]).then(u=>{ photo=u; pv.src=u; pv.style.display='block'; window._etDirty=true; }).catch(()=>toast('Could not read that photo')); };
