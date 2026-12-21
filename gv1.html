@@ -3359,7 +3359,7 @@ const MT=[  // id, task, freq D/W/M/A, how: photo | done | auto, tab (for auto),
  ['workboard','Cultivation whiteboard up to date (Nov–Dec)','W','auto','cw',[11,12]],
  ['trev','Gladvale reports completed (Tue expected, Thu final)','W','done'],
  ['wedges','Completed feed wedge incl. growth rates (grazing board in the farm database – save a screen grab)','W','photo'],
- ['wsr','Weekly summary report reviewed by contract milker (livestock section of the farm database)','W','done'],
+ ['wsr','Weekly summary report completed by contract milker – the weekly report questions in the farm database (will tick itself once the database is linked)','W','done'],
  ['monthend','Gladvale monthly report reviewed by contract milker','M','done'],
  ['hs','Contract milker health & safety meeting (photo of the meeting or its notes)','M','photo'],
  ['leak','Check effluent pond leak detection system (photo)','M','auto','ck'],
@@ -3388,6 +3388,7 @@ const MT_SEED={planrev:'2026-07-25'};
 const MT_FROM={machinery:'2027-01-01',wsr:'2027-01-01',wedges:'2027-01-01',monthend:'2027-01-01',hs:'2027-01-01',hygiene:'2027-01-01'};
 const MT_SUB=new Set(['wedges']);   // shown as part of the job above it
 const DB_GRAZING='https://gladvale-frontend-128778922362.australia-southeast1.run.app/grazing-board';
+const DB_WEEKLY='https://gladvale-frontend-128778922362.australia-southeast1.run.app/livestock/weekly-report';
 const DB_LIVESTOCK='https://gladvale-frontend-128778922362.australia-southeast1.run.app/livestock/analytics';
 const DAIRY_DIARY='https://nzfarmsource.co.nz/advice-and-support/enrich/digital-dairy-diary-monthly-hygiene-check-guide.html';   // new monthly tasks: not counted before this date
 const MTF={D:'Daily',W:'Weekly',M:'Monthly',A:'As required',Y:'Compliance calendar (Gladvale Farms Public Calendar)'};
@@ -3442,7 +3443,8 @@ function mtOutstanding(){ const now=new Date(), left=new Date(now.getFullYear(),
 function mtBtn(t){
   const dbl=`<a class="btn alt mtb" href="${DB_LIVESTOCK}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Report ↗</a>`;
   if(t[0]==='wedges') return `<a class="btn alt mtb" href="${DB_GRAZING}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Grazing board ↗</a><label class="btn mtb" title="Take a screen grab of the finished feed wedge, then pick it here">🖼 Screen grab<input type="file" accept="image/*" data-mtph="wedges" hidden></label>`;
-  if(t[0]==='wsr'||t[0]==='monthend') return `${dbl}<button class="btn mtb" data-mt="${t[0]}">✓ Reviewed</button>`;
+  if(t[0]==='wsr') return `<a class="btn alt mtb" href="${DB_WEEKLY}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Weekly report ↗</a><button class="btn mtb" data-mt="wsr">✓ Done</button>`;
+  if(t[0]==='monthend') return `${dbl}<button class="btn mtb" data-mt="monthend">✓ Reviewed</button>`;
   if(t[0]==='asd') return `<a class="btn alt mtb" href="${DB_LIVESTOCK}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Livestock ↗</a><button class="btn mtb" data-mt="asd">✓ Done</button>`;
   if(t[0]==='hygiene') return `<label class="btn mtb">📷 Photo<input type="file" accept="image/*" capture="environment" data-mtph="hygiene" hidden></label><a class="btn alt mtb" href="${DAIRY_DIARY}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Dairy Diary guide ↗</a>`;
   if(t[0]==='bucket') return `${docLink('bucket','📄 Info ↗')} <button class="btn alt mtb" data-tab="ck">Bucket test</button>`;
