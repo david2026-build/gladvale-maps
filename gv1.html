@@ -2284,10 +2284,9 @@ const EFF_DISC='I understand the effluent system and the importance of operating
 function effDueList(){ const T=ENV&&ENV.efftrain, L=T&&T.due; if(!L||!L.length) return '';
   const f=d=>d?new Date(d+'T12:00:00').toLocaleDateString('en-NZ',{day:'numeric',month:'short'}):'–';
   const one=p=>p.state==='untrained'?`<span class="tbad">${ESC(p.name)} – training form needed before they can run the system</span>`
-    :p.state==='blocked'?`<span class="tbad">${ESC(p.name)} – quiz was due ${f(p.quizDue)}, can't run the system until it's passed</span>`
-    :p.state==='grace'?`<span class="twrn">${ESC(p.name)} – quiz was due ${f(p.quizDue)}, must be done by ${f(p.graceEnd)}</span>`
-    :`<span class="tok">${ESC(p.name)}</span> – quiz due ${f(p.quizDue)}`;
-  return `<div class="effdue"><small>Quiz due dates (${T.grace||7} days' grace, then the checklist stops them):</small>${L.map(p=>`<div>${one(p)}</div>`).join('')}</div>`; }
+    :p.state==='blocked'?`<span class="tbad">${ESC(p.name)} – quiz deadline was ${f(p.quizDue)}, can't run the system until it's passed</span>`
+    :`<span class="tok">${ESC(p.name)}</span> – quiz deadline ${f(p.quizDue)}`;
+  return `<div class="effdue"><small>Quiz deadlines (do it any time before; after the deadline the checklist stops them):</small>${L.map(p=>`<div>${one(p)}</div>`).join('')}</div>`; }
 function effTrainSection(){
   const T=(ENV&&ENV.efftrain)||{people:[]}, f=d=>d?new Date(d+'T12:00:00').toLocaleDateString('en-NZ',{day:'numeric',month:'short',year:'numeric'}):'–';
   const due=T.trainDue?f(T.trainDue):'31 July', me=T.monthEnd?f(T.monthEnd):'month end', mon=new Date().toLocaleDateString('en-NZ',{month:'long'});
@@ -2297,7 +2296,7 @@ function effTrainSection(){
   const rows=T.people.map(p=>`<tr><td>${ESC(p.name)}</td><td>${tCell(p)}</td><td>${nCell(p)}</td><td>${qCell(p)}</td><td>${p.ok?'<span class="tok">✓ compliant</span>':`<span class="tbad">✕ ${p.why||'not compliant'}</span>`}</td><td><button class="etrm" type="button" data-effrm="${ESC(p.name)}" title="Contract milker or Dave only – for staff who have left">Remove</button></td></tr>`).join('');
   const rmd=(T.removed||[]).map(r=>`${ESC(r.name)} (${f(r.date)}, by ${ESC(r.by)})`).join(', ');
   return `<div class="etr"><div class="ckh">Staff effluent training</div>
-   <p style="margin:4px 0 8px;font-size:13px;color:#555"><b>Training form:</b> once a year for everyone who runs the effluent system – due by <b>31 July</b> (trainer signs them off, photo with ID). <b>Effluent quiz:</b> every staff member, <b>every month</b> by month end (all ${EFF_QUIZ.length} correct). Both are saved here, saved as a PDF in Drive (${ESC((T.folder)||'Effluent training and quizzes')}) and emailed to the staff member, Dave and Jono. <b>Running the system:</b> the person operating it must have a training form on file and have passed the quiz in the last month (${T.grace||7} days' grace) – the daily checklist checks this.</p>${effDueList()}
+   <p style="margin:4px 0 8px;font-size:13px;color:#555"><b>Training form:</b> once a year for everyone who runs the effluent system – due by <b>31 July</b> (trainer signs them off, photo with ID). <b>Effluent quiz:</b> every staff member, <b>every month</b> by month end (all ${EFF_QUIZ.length} correct). Both are saved here, saved as a PDF in Drive (${ESC((T.folder)||'Effluent training and quizzes')}) and emailed to the staff member, Dave and Jono. <b>Running the system:</b> the person operating it must have a training form on file and have passed the quiz before their quiz deadline – the daily checklist checks this.</p>${effDueList()}
    <div class="eallst ${T.allStaff?'ok':''}">${T.allStaff?`✓ ${ESC(T.allStaff.name)} (contract milker) confirmed on ${f(T.allStaff.date)} that all staff on farm have done the ${mon} quiz`:`● Waiting for the contract milker to confirm that all staff on farm have done the ${mon} quiz (tick box on their own quiz) – due by ${me}`}</div>
    <div class="btns"><button class="btn" id="etQuiz">✅ Effluent quiz</button><button class="btn" id="etTrain">📝 Effluent training form</button></div>
    <table class="etab"><tr><th>Staff member</th><th>Training form (yearly)</th><th>Next training form</th><th>Quiz (${mon})</th><th>Status</th><th></th></tr>${rows||'<tr><td colspan="6">No training records yet</td></tr>'}</table>
