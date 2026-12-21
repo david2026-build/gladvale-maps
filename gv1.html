@@ -3526,7 +3526,7 @@ function officeChecklistMain(){
      <label class="field">Photo of the test <small>(optional)</small><input id="bkPh" type="file" accept="image/*"></label>
      <div style="display:flex;gap:6px;align-items:center;flex-wrap:wrap"><b style="font-size:12px;color:#5b6b55">TESTED BY</b>${signerSel('bkName',true)}<button class="btn" id="bkUse" type="button" disabled>Save bucket test &amp; use this rate</button></div>
      <p class="note" style="margin:4px 0 0">Saving also records the test in the farm database (Compliance → Bucket rate tests).</p></details>
-   ${(()=>{ const t=MT.find(x=>x[0]==='effsample'), s=t?mtYear(t):['','']; return `<div class="ckl ${s[0]==='ok'?'ok':s[0]==='wrn'?'wrn':'bad'}" style="margin:6px 0">Load test: ${s[1]}</div>`; })()}
+   ${(()=>{ const t=MT.find(x=>x[0]==='effsample'), s=t?mtYear(t):['','']; return `<div class="ckl ${s[0]||''}" style="margin:6px 0">Load test: ${s[1]}</div>`; })()}
    <details class="bkt" id="ltBox"${(()=>{ const t=MT.find(x=>x[0]==='effsample'); return t&&mtYear(t)[0]!=='ok'?' open':''; })()}><summary>🧪 Save a load test</summary>
      <p class="note">Once the lab results are back, save the lab sheet here. ${docLink('loading','📄 Load test information ↗')}</p>
      <div class="bkg"><label>Date the samples were taken<input id="ltDate" type="date" value="${ymdL(new Date())}" max="${ymdL(new Date())}"></label>
