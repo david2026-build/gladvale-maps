@@ -3358,7 +3358,7 @@ const MT=[  // id, task, freq D/W/M/A, how: photo | done | auto, tab (for auto),
  ['ph_sand','Photo of sand traps','W','photo'],
  ['ph_solids','Photo of solids ponds / storage areas','W','photo'],
  ['effboard','Effluent application board up to date','W','auto','eb'],
- ['fertdone','Photo of completed fertiliser map for the week','W','photo','db'],
+ ['fertdone','Completed fertiliser map for the week (fertiliser tab of the grazing board in the farm database – save a screen grab)','W','photo'],
  ['workboard','Cultivation whiteboard up to date (Nov–Dec)','W','auto','cw',[11,12]],
  ['trev','Gladvale reports completed (due every Tuesday)','W','done'],
  ['wedges','Completed feed wedge incl. growth rates (grazing board in the farm database – save a screen grab)','W','photo'],
@@ -3444,7 +3444,8 @@ function mtStatus(t){ const today=ymdL(new Date()), now=new Date();
 function mtOutstanding(){ const now=new Date(), left=new Date(now.getFullYear(),now.getMonth()+1,0).getDate()-now.getDate();
   return MT.filter(t=>t[2]!=='A'&&(t[2]!=='Y'||mtYear(t)[0]==='bad')&&mtLive(t)&&!MT_MEASURE.has(t[0])&&!(t[5]&&t[5].indexOf(now.getMonth()+1)<0)&&!(MT_FROM[t[0]]&&ymdL(now)<MT_FROM[t[0]])&&!mtNow(t)&&(t[2]!=='M'||left<=7)&&t[0]!=='effck'); }
 function mtBtn(t){
-  const dbl=`<a class="btn alt mtb" href="${DB_LIVESTOCK}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Report ↗</a>`;
+  const dbl=`<a class="btn alt mtb" href="${DB_LIVESTOCK}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Monthly report ↗</a>`;
+  if(t[0]==='fertdone') return `<a class="btn alt mtb" href="${DB_GRAZING}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Grazing board ↗</a><button class="btn mtb" data-snip="fertdone">🖼 Screen grab</button><label class="btn alt mtb" title="Take a photo instead">📷<input type="file" accept="image/*" capture="environment" data-mtph="fertdone" hidden></label><label class="btn alt mtb" title="Pick a screen grab or photo you have already saved">📁<input type="file" accept="image/*" data-mtph="fertdone" hidden></label>`;
   if(t[0]==='wedges') return `<a class="btn alt mtb" href="${DB_GRAZING}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Grazing board ↗</a><button class="btn mtb" data-snip="wedges">🖼 Screen grab</button><label class="btn alt mtb" title="Take a photo of the feed wedge instead">📷<input type="file" accept="image/*" capture="environment" data-mtph="wedges" hidden></label><label class="btn alt mtb" title="Pick a screen grab or photo you have already saved">📁<input type="file" accept="image/*" data-mtph="wedges" hidden></label>`;
   if(t[0]==='wsr') return `<a class="btn alt mtb" href="${DB_WEEKLY}" target="_blank" rel="noopener" onclick="event.stopPropagation()">Weekly report ↗</a><button class="btn mtb" data-mt="wsr">✓ Done</button>`;
   if(t[0]==='monthend') return `${dbl}<button class="btn mtb" data-mt="monthend">✓ Reviewed</button>`;
@@ -3453,7 +3454,7 @@ function mtBtn(t){
   if(t[0]==='bucket') return `${docLink('bucket','📄 Info ↗')} <button class="btn alt mtb" data-tab="ck">Bucket test</button>`;
   if(t[0]==='effsample') return `${docLink('loading','📄 Info ↗')} <button class="btn alt mtb" data-tab="ck">Load test</button>`;
   if(t[3]==='auto') return t[0]==='effck'?`<button class="btn alt mtb" data-tab="ck">Checklist</button><button class="btn alt mtb" data-mtnr="1">Not run today</button>`
-                                          :t[0]==='effboard'?`<button class="btn alt mtb" data-tab="eb">Effluent board</button><button class="btn alt mtb" data-mt="effboard" data-note="no shifts this week">No shifts this week</button>`:`<button class="btn alt mtb" data-tab="${t[4]}">${{ck:'Effluent checklist',eq:'Effluent quiz',et:'Training form',eb:'Effluent board',jb:'Jobs to do',ro:'Roster',cw:'Cultivation whiteboard',veh:'Vehicles & machinery'}[t[4]]||'Open'}</button>`;
+                                          :t[0]==='effboard'?`<button class="btn alt mtb" data-tab="eb">Effluent board</button><button class="btn alt mtb" data-mt="effboard" data-note="pods stayed in the same paddock all week" title="Use this when the pods were only moved within the same paddock (or not run), so no new paddock went on the board">Pods didn't change paddock</button>`:`<button class="btn alt mtb" data-tab="${t[4]}">${{ck:'Effluent checklist',eq:'Effluent quiz',et:'Training form',eb:'Effluent board',jb:'Jobs to do',ro:'Roster',cw:'Cultivation whiteboard',veh:'Vehicles & machinery'}[t[4]]||'Open'}</button>`;
   if(t[0]==='liners') return `<button class="btn mtb" data-ln="today">✓ Done</button><button class="btn alt mtb" data-lnd="1" title="Record a change on an earlier day">📅</button><input type="date" id="lnDate" max="${ymdL(new Date())}" style="display:none;width:auto;margin-left:3px">`;
   if(t[0]==='planrev') return `<button class="btn mtb" data-prf="1">📝 Review form</button>`;
   if(t[0]==='jobs') return `<button class="btn alt mtb" data-tab="jb">Jobs to do</button><label class="btn alt mtb" title="Photo of your own jobs list instead">📷<input type="file" accept="image/*" capture="environment" data-mtph="jobs" hidden></label>`;
@@ -4338,7 +4339,7 @@ function ideaBadge(){ if(!IDEAS) return ''; const n=IDEAS.filter(x=>/^new$/i.tes
 document.addEventListener('click',e=>{ const b=e.target.closest&&e.target.closest('[data-snip]'); if(!b) return; e.stopPropagation(); const id=b.dataset.snip;   // screen grab: Windows snipping tool, then paste
   if(!/Windows/i.test(navigator.userAgent)){ const f=b.parentElement.querySelector('input[data-mtph="'+id+'"]:not([capture])'); if(f) f.click(); return; }
   const a=document.createElement('a'); a.href='ms-screenclip:'; a.style.display='none'; document.body.appendChild(a); a.click(); a.remove();
-  openSheet(`<h2>Screen grab</h2><div class="sub">The snipping tool should open now. Drag around the feed wedge on the grazing board, then come back here and press <b>Ctrl + V</b> to save it.</div><div id="snipBox" style="border:2px dashed #9bb59a;border-radius:10px;padding:26px;text-align:center;color:#5b6b55;margin:10px 0">Waiting for your snip – press Ctrl + V here</div><div class="btns"><button class="btn alt" id="snipNo">Cancel</button><label class="btn alt">Pick a saved file instead<input type="file" accept="image/*" id="snipFile" hidden></label></div>`);
+  openSheet(`<h2>Screen grab</h2><div class="sub">The snipping tool should open now. Drag around the feed wedge or fertiliser map on the grazing board, then come back here and press <b>Ctrl + V</b> to save it.</div><div id="snipBox" style="border:2px dashed #9bb59a;border-radius:10px;padding:26px;text-align:center;color:#5b6b55;margin:10px 0">Waiting for your snip – press Ctrl + V here</div><div class="btns"><button class="btn alt" id="snipNo">Cancel</button><label class="btn alt">Pick a saved file instead<input type="file" accept="image/*" id="snipFile" hidden></label></div>`);
   const done=file=>{ document.removeEventListener('paste',onPaste); closeSheet(); mtDo(id,file,'screen grab'); };
   const onPaste=ev=>{ const f=[...((ev.clipboardData||{}).files||[])].find(x=>/^image\//.test(x.type)); if(!f) return toast('No picture on the clipboard yet – snip the screen first'); ev.preventDefault(); done(f); };
   document.addEventListener('paste',onPaste);
