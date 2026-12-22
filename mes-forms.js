@@ -133,5 +133,5 @@
     if(x.type==='radio'){ if(x.dataset.f==='office') F.office[x.dataset.k]=x.value; else if(x.dataset.k==='fin') F.spread.fin=x.value; else F.spread.a[+x.dataset.k]=x.value; [].forEach.call(x.closest('.mf-yn').querySelectorAll('label'),function(l){ var i=l.querySelector('input'); l.className=i.checked?(i.value==='Yes'?'y':'n'):''; });
       var A=box.querySelector('#mfAns'); if(A&&x.dataset.f==='office') A.innerHTML=answer(); } });
   box.addEventListener('input',function(e){ var x=e.target; if(x.id==='mfName'){ me=x.value; try{ localStorage.setItem('gvmes.name',me); }catch(z){} } if(x.dataset.t) F.office[x.dataset.t]=x.value; if(x.dataset.s) F.spread[x.dataset.s]=x.value; });
-  draw(); load();
+  draw(); load().then(function(){ if(view==='forms'&&window.scrollY<50) tiles.scrollIntoView({block:'start'}); });   // a #forms link opens at the tiles, not the photo
 })();
