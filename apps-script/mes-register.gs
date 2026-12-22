@@ -7,11 +7,12 @@
  *  2. Paste this whole file in place of Code.gs and save.
  *  3. Deploy › New deployment › Web app · Execute as: Me · Who has access: Anyone › Deploy, and approve the permissions.
  *  4. Copy the web-app URL (ends in /exec) into MES_URL near the top of the MES section in gv1.html.
+ *  Who gets the booking and cancellation emails is on the "Email people" tab (changed from GV1 › MES applications › Settings).
  *  5. Run setupWeeklyTrigger once (Run menu) for the Monday 7 am "Weekly MES Report" email.
  *
  * Sheet tabs it uses: Selections (one row per paddock selection), Cancelled (made the first time a paddock is unbooked), Settings (emails and rules), Grazing (optional
  * last-grazed / next-planned dates per paddock – GV4 pilot from the grazing board), Paddock areas and Loads progress
- * (formulas – Selections columns L, M and P are ARRAYFORMULAs, so this script only writes A–K and O).
+ * (formulas – Selections columns L, M and P are ARRAYFORMULAs, so this script only writes A–K, O and Q).
  *
  * Updating: paste the new version over the old one, then Deploy › Manage deployments › (pencil) › Version: New version
  * › Deploy. The web-app URL stays the same.
@@ -31,12 +32,21 @@ function days_(a, b) { return Math.round((new Date(b + 'T12:00:00') - new Date(a
 function out_(o) { return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON); }
 
 function md_(v, d) { if (v instanceof Date) return Utilities.formatDate(v, TZ, 'MM-dd'); const s = String(v || '').replace(/^'/, '').trim(); return /^\d{2}-\d{2}$/.test(s) ? s : d; }
+// Email people: Name | Company | Email | Send as (To / Copy) | On (Yes / No)
+function people_() {
+  const s = sh_('Email people'); if (!s) return null;
+  return s.getDataRange().getValues().slice(1).filter(r => EMAIL_RE.test(String(r[2]).trim())).map(r => ({name: String(r[0] || '').trim(), company: String(r[1] || '').trim(), email: String(r[2]).trim(), to: /^to$/i.test(String(r[3]).trim()), on: r[4] === true || /^yes$/i.test(String(r[4]).trim())}));
+}
+const EMAIL_RE = /^[^\s@,;<>"']+@[^\s@,;<>"']+\.[^\s@,;<>"']{2,}$/;
+function num_(v, d) { return v === '' || v == null || isNaN(+v) ? d : +v; }
 function settings_() {
   const m = {};
   sh_('Settings').getDataRange().getValues().slice(1).forEach(r => { if (r[0]) m[String(r[0]).trim()] = r[1]; });
+  const P = people_(), on = P && P.filter(p => p.on), tos = on && on.filter(p => p.to), toL = on && (tos.length ? tos : on.slice(0, 1)), ccL = on && on.filter(p => toL.indexOf(p) < 0);
   return {
-    to: String(m['Email to'] || ''), cc: String(m['Email cc'] || ''), weekly: String(m['Weekly report to'] || m['Email to'] || ''),
-    max: +m['Max applications per paddock per season'] || 2, gap: +m['Minimum days between applications'] || 62,
+    to: on ? toL.map(p => p.email).join(',') : String(m['Email to'] || ''), cc: on ? ccL.map(p => p.email).join(',') : String(m['Email cc'] || ''),
+    sentTo: on ? on.map(p => p.name || p.company).join(', ') : 'the people on the Settings tab', contractor: String(m['Spreading contractor'] || '').trim() || 'WasteCo', weekly: String(m['Weekly report to'] || m['Email to'] || ''),
+    max: +m['Max applications per paddock per season'] || 2, gap: +m['Minimum days between applications'] || 62, tol: num_(m['Extra days tolerance'], 5), soon: num_(m['Get ready: grazing planned within (days)'], 5),
     window: +m['Grazing window (days after grazing)'] || 5, depth: +m['Application depth (mm)'] || 3.5,
     loadL: +m['Load size (litres)'] || 23000, target: +m['Target loads this season'] || 600,
     appFrom: md_(m['Application window from (MM-DD)'], '10-01'), appTo: md_(m['Application window to (MM-DD)'], '03-31'),
@@ -46,15 +56,21 @@ function settings_() {
 }
 
 // Selections: Season | Date selected | Farm | Block | Paddock | Application no. | Submitted by | Comments | Source | Record ID | Entered at
-//             | Hectares (formula) | Est. loads (formula) | Actual loads (WasteCo, typed in) | Pre-checks ticked | Loads counted (formula)
+//             | Hectares (formula) | Est. loads (formula) | Actual loads (WasteCo, typed in) | Pre-checks ticked | Loads counted (formula) | Date MES went on
+const SPREAD_COL = 17;   // Q
+function isYmd_(d) { return /^\d{4}-\d{2}-\d{2}$/.test(d); }
 function rows_() {
   return sh_('Selections').getDataRange().getValues().slice(1).filter(r => r[1] && r[3]).map(r => {
     const o = {id: String(r[9] || ''), date: ymd_(r[1]), block: BLOCK[r[3]] || String(r[3]), blockName: r[3], pad: +r[4], by: r[6], comment: r[7],
       season: String(r[0] || ''), ha: r[11] === '' ? null : +r[11], counted: r[15] === '' ? null : +r[15]};
     if (r[13] !== '' && r[13] != null) o.loads = +r[13];
+    const on = ymd_(r[SPREAD_COL - 1]); if (isYmd_(on)) o.on = on;
     return o;
   });
 }
+// The clock runs from the day MES went on where that is recorded, otherwise from the booked date
+function lastOn_(rs) { return rs.map(r => r.on || r.date).sort().pop(); }
+function tooSoon_(pad, last, st) { const n = st.gap + st.tol; return 'Paddock ' + pad + ' last had MES on ' + last + ' – it needs ' + st.gap + ' days (+' + st.tol + ' days tolerance, ' + n + ' in total), so it is next ready on ' + Utilities.formatDate(new Date(new Date(last + 'T12:00:00').getTime() + n * 864e5), TZ, 'EEE d MMM yyyy'); }
 function inWin_(d, st) { const md = d.slice(5); return st.appFrom <= st.appTo ? (md >= st.appFrom && md <= st.appTo) : (md >= st.appFrom || md <= st.appTo); }
 
 // Grazing: Farm/Block | Paddock | Last grazed | Next planned | As at | Source
@@ -71,9 +87,9 @@ function doGet(e) {
     const st = settings_();
     if (e && e.parameter && e.parameter.action === 'status') return out_(status_(st));
     if (e && e.parameter && e.parameter.action === 'env') return out_({ok: true, env: env_()});
-    return out_({ok: true, rows: rows_().map(r => { const o = {id: r.id, date: r.date, block: r.block, pad: r.pad, by: r.by, comment: r.comment}; if (r.loads != null) o.loads = r.loads; return o; }),
+    return out_({ok: true, rows: rows_().map(r => { const o = {id: r.id, date: r.date, block: r.block, pad: r.pad, by: r.by, comment: r.comment}; if (r.loads != null) o.loads = r.loads; if (r.on) o.on = r.on; return o; }),
       grazing: grazing_(),
-      settings: {max: st.max, gap: st.gap, window: st.window, depth: st.depth, loadL: st.loadL, target: st.target, appFrom: st.appFrom, appTo: st.appTo, maxDepth: st.maxDepth}});
+      settings: {contractor: st.contractor, max: st.max, gap: st.gap, tol: st.tol, soon: st.soon, window: st.window, depth: st.depth, loadL: st.loadL, target: st.target, appFrom: st.appFrom, appTo: st.appTo, maxDepth: st.maxDepth}});
   } catch (err) { return out_({ok: false, error: String(err)}); }
 }
 
@@ -83,6 +99,8 @@ function doPost(e) {
     const b = JSON.parse(e.postData.contents || '{}');
     if (b.action === 'addMany') return out_(booking_(b));
     if (b.action === 'cancel') return out_(cancel_(b));
+    if (b.action === 'spread') return out_(spread_(b));
+    if (b.action === 'setGet' || b.action === 'setSave') return out_(rules_(b));
     if (b.action !== 'add') return out_({ok: false, error: 'Unknown action'});
     const blockName = String(b.blockName || ''), pad = parseInt(b.pad, 10), date = String(b.date || '').slice(0, 10);
     const by = String(b.by || '').trim().slice(0, 80), comment = String(b.comment || '').trim().slice(0, 1000);
@@ -93,8 +111,8 @@ function doPost(e) {
     const checks = String(b.checks || '').slice(0, 500);
     const same = rows_().filter(r => r.blockName === blockName && r.pad === pad && season_(r.date) === season);
     if (same.length >= st.max) return out_({ok: false, error: 'Paddock ' + pad + ' already has ' + st.max + ' MES applications this season'});
-    const last = same.map(r => r.date).sort().pop();
-    if (last && days_(last, date) < st.gap) return out_({ok: false, error: 'Paddock ' + pad + ' had MES on ' + last + ' – under ' + st.gap + ' days ago'});
+    const last = lastOn_(same);
+    if (last && days_(last, date) < st.gap + st.tol) return out_({ok: false, error: tooSoon_(pad, last, st)});
     const id = 'MES' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss') + Math.floor(Math.random() * 90 + 10);
     const no = same.length + 1;
     const S = sh_('Selections'), row = S.getLastRow() + 1;
@@ -142,7 +160,8 @@ function cond_(st, P) {
   return {w: w, lights: L, asAt: Utilities.formatDate(now, TZ, 'EEE d MMM, h:mm a'), hbAt: hb.at || ''};
 }
 
-// Unbook one paddock: the row moves from Selections to the Cancelled tab (kept, with when, who and why). Nobody is emailed.
+// Unbook one paddock: the row moves from Selections to the Cancelled tab (kept, with when, who and why).
+// The people switched on for MES emails (the same as for a booking) are told it is cancelled, unless notify is false.
 const CANCEL_HEAD = ['Season', 'Date selected', 'Farm', 'Block', 'Paddock', 'Application no. this season', 'Submitted by', 'Comments for Cleanways', 'Source', 'Record ID', 'Entered at', 'Pre-checks ticked', 'Cancelled at', 'Cancelled by', 'Reason'];
 function cancel_(b) {
   const id = String(b.id || ''), by = String(b.by || '').trim().slice(0, 80), why = String(b.why || '').trim().slice(0, 500), S = sh_('Selections');
@@ -153,6 +172,8 @@ function cancel_(b) {
   if (+r[4] !== parseInt(b.pad, 10) || date !== String(b.date || '').slice(0, 10)) return {ok: false, error: 'That booking has changed – refresh the page'};
   if (season !== season_(today)) return {ok: false, error: 'Only bookings from this season can be unbooked'};
   if (r[13] !== '' && r[13] != null) return {ok: false, error: 'Actual loads are recorded for this booking, so it has been spread'};
+  if (isYmd_(ymd_(r[SPREAD_COL - 1]))) return {ok: false, error: 'MES is recorded as gone on for this booking – clear that date first if it is wrong'};
+  const root = id.replace(/-\d+$/, ''), others = /-\d+$/.test(id) ? v.filter((x, i) => i > 0 && String(x[9]) !== id && String(x[9]).replace(/-\d+$/, '') === root).map(x => +x[4]) : [];
   let C = sh_('Cancelled');
   if (!C) { C = SpreadsheetApp.getActive().insertSheet('Cancelled', SpreadsheetApp.getActive().getNumSheets()); C.getRange(1, 1, 1, CANCEL_HEAD.length).setValues([CANCEL_HEAD]).setFontWeight('bold'); C.setFrozenRows(1); }
   const txt = x => typeof x === 'string' && /^[=+\-@]/.test(x) ? "'" + x : x;
@@ -165,7 +186,85 @@ function cancel_(b) {
   S.getDataRange().getValues().map((x, i) => ({x: x, row: i + 1})).filter(o => o.row > 1 && o.x[1] && o.x[3] === r[3] && +o.x[4] === +r[4] && season_(ymd_(o.x[1])) === season)
     .sort((a, c) => ymd_(a.x[1]) < ymd_(c.x[1]) ? -1 : ymd_(a.x[1]) > ymd_(c.x[1]) ? 1 : a.row - c.row).forEach((o, i) => { if (+o.x[5] !== i + 1) S.getRange(o.row, 6).setValue(i + 1); });
   SpreadsheetApp.flush();
-  return {ok: true, id: id};
+  const res = {ok: true, id: id, emailed: false};
+  if (b.notify !== false) {   // the paddock is already unbooked by now, so an email problem is reported, not thrown
+    try { const st = settings_(), E = cancelEmail_({contractor: st.contractor, pad: +r[4], block: String(r[3]), farm: String(r[2]), date: Utilities.formatDate(new Date(date + 'T12:00:00'), TZ, 'EEE d MMM yyyy'), by: by, why: why, others: others, at: at});
+      if (st.to) { MailApp.sendEmail({to: st.to, cc: st.cc, subject: E.subject, htmlBody: E.html, name: 'Gladvale Farms'}); res.emailed = true; res.sentTo = st.sentTo; } else res.mailError = 'Nobody is switched on for MES emails'; }
+    catch (err) { res.mailError = String(err).slice(0, 200); }
+  }
+  return res;
+}
+
+// Email text for an unbooked paddock (kept free of Google services so it can be previewed anywhere)
+function cancelEmail_(o) {
+  const esc = t => String(t || '').replace(/&/g, '&amp;').replace(/</g, '&lt;'), td = 'style="padding:6px 10px;border-bottom:1px solid #e5e7eb"';
+  const row = (a, b) => '<tr><td ' + td + '><b>' + a + '</b></td><td ' + td + '>' + b + '</td></tr>';
+  return {subject: 'CANCELLED: MES paddock ' + o.pad + ' – ' + o.block + ' (was booked from ' + o.date + ')',
+    html: '<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2328;max-width:720px"><p>Hi ' + esc(o.contractor) + ' team,</p>' +
+      '<p>Please <b>do not apply MES to paddock ' + o.pad + '</b> (' + esc(o.block) + '). This booking is cancelled, so please take it off your list.</p>' +
+      '<table style="border-collapse:collapse">' + row('Paddock', '<b style="font-size:16px">' + o.pad + '</b>') + row('Farm / block', esc(o.block) + (o.farm !== o.block ? ' (' + esc(o.farm) + ')' : '')) + row('Was booked from', esc(o.date)) + (o.why ? row('Reason', esc(o.why)) : '') + row('Cancelled by', esc(o.by)) + '</table>' +
+      (o.others.length ? '<p>The rest of that booking still goes ahead: paddock' + (o.others.length > 1 ? 's ' : ' ') + o.others.join(', ') + '.</p>' : '') +
+      '<p>If any MES has already gone on this paddock for this booking, please reply and tell us the date and loads.</p><p>Regards,<br>Gladvale Farms Limited</p></div>'};
+}
+
+// GV1 › MES applications › Settings: who gets the emails, and the rules. Needs a GV1 staff sign-in; only the manager sign-in or Dave can change them.
+const RULES = {contractor: ['Spreading contractor'], gap: ['Minimum days between applications', 28, 200, 1], tol: ['Extra days tolerance', 0, 60, 1], max: ['Max applications per paddock per season', 1, 4, 1], window: ['Grazing window (days after grazing)', 1, 60, 1],
+  soon: ['Get ready: grazing planned within (days)', 1, 60, 1], depth: ['Application depth (mm)', 0.5, 5, 0], loadL: ['Load size (litres)', 5000, 60000, 1], target: ['Target loads this season', 1, 5000, 1]};
+function who_(tok) {
+  if (!/^[A-Za-z0-9-]{30,80}$/.test(String(tok || ''))) return null;
+  const r = JSON.parse(UrlFetchApp.fetch(DASH_FC.split('?')[0], {method: 'post', contentType: 'text/plain;charset=utf-8', payload: JSON.stringify({action: 'whoami', tok: tok}), muteHttpExceptions: true}).getContentText());
+  return r && r.ok ? {name: String(r.name || ''), edit: r.role === 'manager' || /^(dave|david) lindsay$/i.test(String(r.name || '').trim())} : null;
+}
+function rules_(b) {
+  const me = who_(b.tok); if (!me) return {ok: false, signin: true, error: 'Sign in to GV1 to see the MES settings'};
+  const show = () => { const st = settings_(), o = {}; Object.keys(RULES).forEach(k => { o[k] = st[k]; }); return {ok: true, edit: me.edit, people: people_() || [], rules: o, fixed: {appFrom: st.appFrom, appTo: st.appTo, maxDepth: st.maxDepth}}; };
+  if (b.action === 'setGet') return show();
+  if (!me.edit) return {ok: false, error: 'Only Dave or the manager sign-in can change the MES settings'};
+  const old = show(), text = x => { const t = String(x == null ? '' : x).trim().slice(0, 80); return /^[=+\-@]/.test(t) ? t.slice(1) : t; }, log = [], seen = {}, ppl = [];
+  for (const p of (Array.isArray(b.people) ? b.people : []).slice(0, 20)) {
+    const e = String(p.email || '').trim(); if (!EMAIL_RE.test(e) || e.length > 120 || /^[=+\-]/.test(e)) return {ok: false, error: '"' + e.slice(0, 60) + '" is not an email address'};
+    if (seen[e.toLowerCase()]) return {ok: false, error: e + ' is on the list twice'}; seen[e.toLowerCase()] = 1;
+    ppl.push({name: text(p.name), company: text(p.company), email: e, to: !!p.to, on: !!p.on});
+  }
+  const val = {}, q = b.rules || {};
+  for (const k of Object.keys(RULES)) { const d = RULES[k];
+    if (k === 'contractor') { val[k] = text(q[k]); if (!val[k]) return {ok: false, error: 'Enter the contractor\'s name'}; continue; }
+    const n = Number(q[k]); if (q[k] === '' || q[k] == null || isNaN(n) || n < d[1] || n > d[2] || (d[3] && n !== Math.round(n))) return {ok: false, error: d[0] + ' has to be ' + d[1] + ' to ' + d[2]}; val[k] = n; }
+  if (val.depth > old.fixed.maxDepth) return {ok: false, error: 'The consent limit is ' + old.fixed.maxDepth + ' mm per application'};
+  const line = p => (p.name || '–') + ' (' + p.email + ', ' + (p.to ? 'To' : 'Copy') + ', ' + (p.on ? 'on' : 'off') + ')', A = old.people.map(line).join('; '), Z = ppl.map(line).join('; ');
+  if (A !== Z || JSON.stringify(old.people) !== JSON.stringify(ppl)) {
+    let E = sh_('Email people'); if (!E) { E = SpreadsheetApp.getActive().insertSheet('Email people', SpreadsheetApp.getActive().getNumSheets()); E.setFrozenRows(1); }
+    E.getRange(1, 1, Math.max(E.getLastRow(), 1), 5).clearContent();
+    E.getRange(1, 1, ppl.length + 1, 5).setValues([['Name', 'Company', 'Email', 'Send as', 'On']].concat(ppl.map(p => [p.name, p.company, p.email, p.to ? 'To' : 'Copy', p.on ? 'Yes' : 'No'])));
+    log.push(['Email people', A, Z]);
+  }
+  const S = sh_('Settings'), v = S.getDataRange().getValues();
+  Object.keys(RULES).forEach(k => { if (val[k] === old.rules[k]) return; let i = v.findIndex(r => String(r[0]).trim() === RULES[k][0]); if (i < 0) { i = S.getLastRow(); S.getRange(i + 1, 1).setValue(RULES[k][0]); }
+    S.getRange(i + 1, 2).setValue(val[k]); log.push([RULES[k][0], old.rules[k], val[k]]); });
+  if (log.length) { let C = sh_('Settings changes'); if (!C) { C = SpreadsheetApp.getActive().insertSheet('Settings changes', SpreadsheetApp.getActive().getNumSheets()); C.getRange(1, 1, 1, 5).setValues([['When', 'Who', 'Setting', 'Was', 'Now']]).setFontWeight('bold'); C.setFrozenRows(1); }
+    const at = "'" + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'); C.getRange(C.getLastRow() + 1, 1, log.length, 5).setValues(log.map(x => [at, text(me.name), x[0], x[1], x[2]])); }
+  SpreadsheetApp.flush();
+  const now = show(); now.saved = log.length; return now;
+}
+
+// The day MES actually went on (from WasteCo's Tabula record): column Q, or empty to clear it
+function spread_(b) {
+  const id = String(b.id || ''), by = String(b.by || '').trim().slice(0, 80), on = String(b.on || '').slice(0, 10), S = sh_('Selections');
+  if (!id || !by) return {ok: false, error: 'The booking and your name are needed'};
+  const v = S.getDataRange().getValues(), k = v.findIndex((r, i) => i > 0 && String(r[9]) === id);
+  if (k < 0) return {ok: false, error: 'That booking is no longer on the register – refresh the page'};
+  const r = v[k], date = ymd_(r[1]), today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd');
+  if (+r[4] !== parseInt(b.pad, 10) || date !== String(b.date || '').slice(0, 10)) return {ok: false, error: 'That booking has changed – refresh the page'};
+  if (on) {
+    if (!isYmd_(on) || on > today) return {ok: false, error: 'The date MES went on can\'t be in the future'};
+    if (on < date) return {ok: false, error: 'That is before the paddock was booked (' + date + ')'};
+    if (season_(on) !== season_(date)) return {ok: false, error: 'That date is in a different season from the booking'};
+  }
+  if (S.getMaxColumns() < SPREAD_COL) S.insertColumnsAfter(S.getMaxColumns(), SPREAD_COL - S.getMaxColumns());
+  if (!S.getRange(1, SPREAD_COL).getValue()) S.getRange(1, SPREAD_COL).setValue('Date MES went on').setFontWeight('bold');
+  S.getRange(k + 1, SPREAD_COL).setValue(on ? "'" + on : '').setNote(on ? 'Entered by ' + by + ', ' + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm') : '');
+  SpreadsheetApp.flush();
+  return {ok: true, id: id, on: on};
 }
 
 // One booking = several paddocks in the order WasteCo should do them; one email with a map and the season's loads
@@ -182,8 +281,8 @@ function booking_(b) {
     const key = bn + '|' + pad; if (seen[key]) return {ok: false, error: 'Paddock ' + pad + ' is in the booking twice'}; seen[key] = 1;
     const same = all.filter(r => r.blockName === bn && r.pad === pad && season_(r.date) === season);
     if (same.length >= st.max) return {ok: false, error: 'Paddock ' + pad + ' already has ' + st.max + ' MES applications this season'};
-    const last = same.map(r => r.date).sort().pop();
-    if (last && days_(last, date) < st.gap) return {ok: false, error: 'Paddock ' + pad + ' had MES on ' + last + ' – under ' + st.gap + ' days ago'};
+    const last = lastOn_(same);
+    if (last && days_(last, date) < st.gap + st.tol) return {ok: false, error: tooSoon_(pad, last, st)};
     rows.push({bn: bn, pad: pad, no: same.length + 1, ha: +it.ha || 0});
   }
   const S = sh_('Selections'), stamp = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), bid = 'MES' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss');
@@ -202,7 +301,7 @@ function booking_(b) {
   const E = bookingEmail_({list: list, date: Utilities.formatDate(new Date(date + 'T12:00:00'), TZ, 'EEE d MMM yyyy'), by: by, comment: comment, checks: checks, st: st, prog: prog,
     maps: maps.map((m, k) => ({cid: 'map' + k, name: m.name})), cond: cond_(st, prog), links: {register: SpreadsheetApp.getActive().getUrl(), info: 'https://www.gladvalefarms.co.nz/mes-application-info.html'}});
   if (st.to) MailApp.sendEmail({to: st.to, cc: st.cc, subject: E.subject, htmlBody: E.html, inlineImages: inline, attachments: attach, name: 'Gladvale Farms'});
-  return {ok: true, id: bid, count: rows.length};
+  return {ok: true, id: bid, count: rows.length, emailed: !!st.to, sentTo: st.to ? st.sentTo : ''};
 }
 
 // Email text for a booking (kept free of Google services so it can be previewed anywhere)
@@ -232,7 +331,7 @@ function bookingEmail_(o) {
     '<tr><td ' + td + '><b>Season to date</b></td><td ' + td + '><b>' + PT.pads + '</b></td><td ' + td + '><b>' + PT.ha + '</b></td><td ' + td + '><b>' + Math.round(PT.loads) + '</b></td><td ' + td + '><b>' + ML(PT.loads) + ' million litres</b></td></tr></table>';
   const subject = 'MES paddocks – ' + blocks.join(' & ') + ' – ' + o.list.map(r => r.pad).join(', ') + ' (from ' + o.date + ')';
   const html = '<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2328;max-width:720px">' +
-    '<p>Hi WasteCo team,</p><p>Please apply MES to the following paddock' + (o.list.length > 1 ? 's, in this order' : '') + ', starting <b>' + esc(o.date) + '</b>:</p>' +
+    '<p>Hi ' + esc(st.contractor) + ' team,</p><p>Please apply MES to the following paddock' + (o.list.length > 1 ? 's, in this order' : '') + ', starting <b>' + esc(o.date) + '</b>:</p>' +
     '<table style="border-collapse:collapse;width:100%"><tr><th ' + th + '>Order</th><th ' + th + '>Farm / block</th><th ' + th + '>Paddock</th><th ' + th + '>Area</th><th ' + th + '>≈ m³ at ' + st.depth + ' mm</th><th ' + th + '>≈ loads</th><th ' + th + '>Application</th></tr>' +
     o.list.map(r => '<tr><td ' + td + '><b>' + r.i + '</b></td><td ' + td + '>' + esc(r.block) + (r.farm !== r.block ? ' <span style="color:#6b7280">(' + r.farm + ')</span>' : '') + '</td><td ' + td + '><b style="font-size:16px">' + r.pad + '</b></td><td ' + td + '>' + r.ha.toFixed(2) + ' ha</td><td ' + td + '>' + r.m3 + '</td><td ' + td + '>' + r.loads + '</td><td ' + td + '>' + (r.no === 1 ? '1st' : '2nd') + ' of ' + st.max + ' this season</td></tr>').join('') +
     '<tr><td ' + td + '></td><td ' + td + '><b>Total</b></td><td ' + td + '><b>' + o.list.length + ' paddock' + (o.list.length > 1 ? 's' : '') + '</b></td><td ' + td + '><b>' + r1(T.ha) + ' ha</b></td><td ' + td + '><b>' + Math.round(T.m3) + '</b></td><td ' + td + '><b>' + Math.round(T.loads) + '</b></td><td ' + td + '></td></tr></table>' +
@@ -257,7 +356,7 @@ function status_(st) {
   const from = today < start ? start : today, daysLeft = Math.max(0, days_(from, end) + 1), weeks = daysLeft / 7, left = Math.max(0, st.target - loads);
   const env = env_();
   return {ok: true, asAt: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), season: S, end: end,
-    settings: {depth: st.depth, loadL: st.loadL, target: st.target, appFrom: st.appFrom, appTo: st.appTo, max: st.max, gap: st.gap, window: st.window},
+    settings: {depth: st.depth, loadL: st.loadL, target: st.target, appFrom: st.appFrom, appTo: st.appTo, max: st.max, gap: st.gap, tol: st.tol, window: st.window},
     months: Object.keys(M).sort().map(k => ({month: k, pads: M[k].pads, ha: Math.round(M[k].ha * 10) / 10, loads: Math.round(M[k].loads * 10) / 10})),
     total: {pads: pads, ha: Math.round(ha * 10) / 10, loads: Math.round(loads * 10) / 10}, left: Math.round(left * 10) / 10,
     weeksLeft: Math.round(weeks * 10) / 10, perWeek: weeks > 0 ? Math.round(left / weeks * 10) / 10 : null, env: env,
