@@ -10,7 +10,7 @@
   var SRC={sm:'https://southmaps.es.govt.nz/localmaps/viewer/?webmap=ec4089b160c44ab3a5fc741ff6c584d8', st:'https://envdata.es.govt.nz/?tab=graph&view=eyJkIjoic29pbC10ZW1wZXJhdHVyZS54bWwiLCJzIjoiQ2VudHJhbCBQbGFpbnMgQXF1aWZlciBhdCBIZWRkb24gQnVzaCIsIm0iOiJTb2lsIFRlbXBlcmF0dXJlICgxMCBjbSkiLCJpIjozNjV9', rain:'https://www.wunderground.com/weather/nz/winton'};
   var CSS=[
   '.gvm .mf-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:0 0 20px}',
-  '.gvm a.mf-tile{color:#1F2328;text-decoration:none}.gvm .mf-tile{display:block;text-align:left;width:100%;font:inherit;cursor:pointer;background:#fff;color:#1F2328;border:2px solid #D8D3CB;border-radius:12px;padding:18px 20px}',
+  '.gvm a.mf-tile{color:#1F2328;text-decoration:none}.gvm[data-forms] .mf-tiles{grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px}@media(max-width:560px){.gvm[data-forms] .mf-tiles{grid-template-columns:1fr 1fr;gap:8px}.gvm[data-forms] .mf-tile{padding:12px}.gvm[data-forms] .mf-tile b{font-size:16px}.gvm[data-forms] .mf-tile span{font-size:13px}}.gvm .mf-tile{display:block;text-align:left;width:100%;font:inherit;cursor:pointer;background:#fff;color:#1F2328;border:2px solid #D8D3CB;border-radius:12px;padding:18px 20px}',
   '.gvm .mf-tile b{display:block;font-size:20px;font-weight:800;color:#9E0F2A}.gvm .mf-tile span{display:block;font-size:14px;margin-top:4px}',
   '.gvm .mf-tile[aria-pressed=true]{background:#9E0F2A;border-color:#9E0F2A;color:#fff}.gvm .mf-tile[aria-pressed=true] b{color:#fff}',
   '.gvm .mf-tile:focus-visible,.gvm .mf-tab:focus-visible,.gvm .mf-b:focus-visible,.gvm .mf-b2:focus-visible,.gvm .mf-yn label:focus-within{outline:3px solid #1D5FA8;outline-offset:2px}',
@@ -67,7 +67,8 @@
   function show(){ if(hero) hero.style.display=view==='info'?'':'none'; info.forEach(function(s){ s.style.display=view==='info'?'':'none'; }); box.style.display=view==='forms'?'':'none';
     var o=D&&D.office, st=!D?'Dispatcher and spreader driver forms':o?(o.allowed?'Dispatcher form done today: MES allowed':'Dispatcher form done today: no MES'):'Dispatcher form not done yet today';
     function tile(v,href,t,sub){ var on=view===v; return href?'<a class="mf-tile" href="'+href+'"><b>'+t+'</b><span>'+sub+'</span></a>':'<button class="mf-tile" data-view="'+v+'" aria-pressed="'+on+'"><b>'+t+'</b><span>'+sub+'</span></button>'; }
-    tiles.innerHTML=tile('info',PUB?INFO:'','MES information',PUB?'Members only, needs the website login':'Conditions, paddocks, loads, tests, maps and contacts')+tile('forms',!PUB&&MOVED?PAGE:'','Daily dispatch forms',st); }
+    tiles.innerHTML=PUB?tile('forms','','Daily dispatch forms',st)+tile('','/farm-information.html','Farm maps','Farm Information page, with a map of each farm')+tile('','/contact-us.html','Contact us','If you need to get hold of anybody')+tile('info',INFO,'MES information','Gladvale members only, needs a login')
+      :tile('info','','MES information','Conditions, paddocks, loads, tests, maps and contacts')+tile('forms',MOVED?PAGE:'','Daily dispatch forms',st); }
   tiles.addEventListener('click',function(e){ var b=e.target.closest('[data-view]'); if(!b||PUB) return; view=b.dataset.view; try{ history.replaceState(null,'',location.pathname+location.search+(view==='forms'?'#forms':'')); }catch(z){} show(); tiles.querySelector('[data-view='+view+']').focus(); });
   window.addEventListener('hashchange',function(){ if(PUB) return; var v=location.hash==='#forms'?'forms':'info'; if(v!==view){ view=v; show(); } });
 
