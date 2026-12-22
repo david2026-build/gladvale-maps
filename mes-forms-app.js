@@ -1,5 +1,5 @@
 // Dispatcher and spreader driver forms for the MES Application Info page on gladvalefarms.co.nz (Eise Venter's forms and process guide, Rule 38).
-// Two tiles at the top switch between the MES information and the forms (also opens on #forms). Saves to the MES Applications Register through
+// Two tiles above the heading switch between the MES information and the forms (also opens on #forms). Saves to the MES Applications Register through
 // its web app (apps-script/mes-register.gs), which also sends the questions, so the page and the emails always show the same list. Every answer
 // starts at Yes; any No means stop. Loaded by mes-forms.js, which the website page points at. Entries stay tests until FORMS_TEST is off in the register.
 (function(){
@@ -7,7 +7,7 @@
   var CALL=window.GVMES_CALL||{};   // names and numbers stay on the members-only website page
   var SRC={sm:'https://southmaps.es.govt.nz/localmaps/viewer/?webmap=ec4089b160c44ab3a5fc741ff6c584d8', st:'https://envdata.es.govt.nz/?tab=graph&view=eyJkIjoic29pbC10ZW1wZXJhdHVyZS54bWwiLCJzIjoiQ2VudHJhbCBQbGFpbnMgQXF1aWZlciBhdCBIZWRkb24gQnVzaCIsIm0iOiJTb2lsIFRlbXBlcmF0dXJlICgxMCBjbSkiLCJpIjozNjV9', rain:'https://www.wunderground.com/weather/nz/winton'};
   var CSS=[
-  '.gvm .mf-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:0 0 36px}',
+  '.gvm .mf-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:0 0 20px}',
   '.gvm .mf-tile{display:block;text-align:left;width:100%;font:inherit;cursor:pointer;background:#fff;color:#1F2328;border:2px solid #D8D3CB;border-radius:12px;padding:18px 20px}',
   '.gvm .mf-tile b{display:block;font-size:20px;font-weight:800;color:#9E0F2A}.gvm .mf-tile span{display:block;font-size:14px;margin-top:4px}',
   '.gvm .mf-tile[aria-pressed=true]{background:#9E0F2A;border-color:#9E0F2A;color:#fff}.gvm .mf-tile[aria-pressed=true] b{color:#fff}',
@@ -55,11 +55,11 @@
   if(who&&!/GV4/.test(who.textContent)){ var w=who.querySelector('.who'), c1=w&&w.children[0]; if(c1){ [['gv1','GV1'],['gv4','GV4']].forEach(function(x){ var P=CALL[x[0]]; if(!P) return; var n=c1.cloneNode(true), tw=document.createTreeWalker(n,4), t, a=n.querySelector('a');
       while(t=tw.nextNode()) t.nodeValue=t.nodeValue.replace('GV2',x[1]).replace((CALL.gv2||[])[0]||'~',P[0]).replace((CALL.gv2||[])[1]||'~',P[1]);
       if(a) a.setAttribute('href','tel:'+P[1].replace(/ /g,'')); if(x[0]==='gv1') w.insertBefore(n,c1); else w.appendChild(n); }); } }
-  // the two tiles, right under the heading
+  // the two tiles, above the heading: the drivers go straight to their form each day
   var hero=root.querySelector('.hero'), info=secs.filter(function(s){ return s!==hero&&s!==rules&&s.tagName!=='STYLE'&&s.tagName!=='SCRIPT'; });
-  var tiles=document.createElement('div'); tiles.className='mf-tiles'; hero.parentNode.insertBefore(tiles,hero.nextSibling); hero.style.marginBottom='20px';
+  var tiles=document.createElement('div'); tiles.className='mf-tiles'; hero.parentNode.insertBefore(tiles,hero);
   var box=document.createElement('div'); box.id='gvmForms'; tiles.parentNode.insertBefore(box,tiles.nextSibling);
-  function show(){ info.forEach(function(s){ s.style.display=view==='info'?'':'none'; }); box.style.display=view==='forms'?'':'none';
+  function show(){ hero.style.display=view==='info'?'':'none'; info.forEach(function(s){ s.style.display=view==='info'?'':'none'; }); box.style.display=view==='forms'?'':'none';
     var o=D&&D.office, st=!D?'Dispatcher and spreader driver forms':o?(o.allowed?'Dispatcher form done today: MES allowed':'Dispatcher form done today: no MES'):'Dispatcher form not done yet today';
     tiles.innerHTML='<button class="mf-tile" data-view="info" aria-pressed="'+(view==='info')+'"><b>MES information</b><span>Conditions, paddocks, loads, tests, maps and contacts</span></button><button class="mf-tile" data-view="forms" aria-pressed="'+(view==='forms')+'"><b>Daily dispatch forms</b><span>'+st+'</span></button>'; }
   tiles.addEventListener('click',function(e){ var b=e.target.closest('[data-view]'); if(!b) return; view=b.dataset.view; try{ history.replaceState(null,'',location.pathname+location.search+(view==='forms'?'#forms':'')); }catch(z){} show(); tiles.querySelector('[data-view='+view+']').focus(); });
