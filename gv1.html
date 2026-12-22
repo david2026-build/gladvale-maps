@@ -4054,6 +4054,7 @@ function mesBadge(){ return ''; }
 // ---- MES: is today suitable? (SPM discharge permit conditions 4, 7, 8, 11, 12 and the LEI MES operational management plan, Sep 2025)
 const MES_HOL=['2026-10-26','2026-12-25','2026-12-28','2027-01-01','2027-01-04','2027-02-08','2027-03-26','2027-03-29','2027-03-30','2027-10-25','2027-12-27','2027-12-28'];   // NZ public holidays + Southland Anniversary (Easter Tuesday)
 const MES_CHECKS=[['stock','Stock are off the paddock (no animals in it)'],['crack','No soil cracks wider than 10 mm'],['other','No whey, farm dairy effluent or barn effluent on this paddock in the last 12 months'],['irr','No irrigation planned on this paddock']];
+const mesCkAll=()=>Object.fromEntries(MES_CHECKS.map(c=>[c[0],true])); MES.ck=mesCkAll();   // ticked to start with (David, 23 Dec 2026); untick one and the booking can't be sent
 function mesInWin(d,st){ const md=d.slice(5); return st.from<=st.to?(md>=st.from&&md<=st.to):(md>=st.from||md<=st.to); }
 function mesCond(){ const st=mesSet(), t=mesToday(), now=new Date(), dow=now.getDay(), h=now.getHours(), L=[];
   const add=(c,lab,txt)=>L.push({c,lab,txt});
@@ -4105,7 +4106,7 @@ function mesFitLabel(path,lx,ly,f0,lines,chars){ const q=path.match(/-?\d+\.\d+ 
   return best.f?best:{f:3.2,rot:false}; }
 // ---- MES: booking several paddocks at once (in the order the contractor should do them)
 function mesInList(B,n){ return MES.list.findIndex(x=>x.b===B&&x.n===+n); }
-function mesToggle(B,n){ n=+n; const i=mesInList(B,n); MES.sel=n; MES.sent=''; MES.un=null; MES.on=null; MES.unMsg='';
+function mesToggle(B,n){ n=+n; const i=mesInList(B,n); MES.sel=n; MES.sent=''; MES.fail=''; MES.un=null; MES.on=null; MES.unMsg='';
   if(i>=0){ MES.list.splice(i,1); return; }
   const p=mesPad(B,n); if(p.s==='two'||p.s==='wait'){ toast(p.s==='two'?`Paddock ${n} has had both MES applications this season`:`Paddock ${n}: ${mesDaysTxt(p.left)} to go – next ready ${mesDm(p.okFrom)}`); return; }
   MES.list.push({b:B,n}); }
@@ -4118,11 +4119,11 @@ function mesBookingCard(){ const st=mesSet(), R=mesBookingRows(); if(!R.length) 
   return `<div class="messel"><div class="meshd"><b>This booking – ${R.length} paddock${R.length>1?'s':''}</b><span>${Math.round(tot.ha*10)/10} ha · ≈ ${Math.round(tot.m3)} m³ · ≈ ${Math.round(tot.loads)} loads</span><em class="ok"><a href="#" data-mesclr>Clear</a></em></div>
     <div class="rowrap"><table class="mest mesbook"><tr><th>#</th><th>Paddock</th><th>ha</th><th>Loads</th><th>Application</th><th></th></tr>${R.map((r,k)=>`<tr><td><b>${r.i}</b></td><td><span class="mesdot" style="background:${MES_COL[r.c]}"></span><b>${r.n}</b> <small>${ESC(r.name)}</small></td><td>${r.ha.toFixed(2)}</td><td>≈ ${r.loads}</td><td>${r.no===1?'1st':'2nd'} of ${st.max}</td><td class="mesmv">${k?`<button data-mesup="${k}" title="Move up">↑</button>`:''}<button data-mesrm="${k}" title="Take off">✕</button></td></tr>`).join('')}</table></div>
     ${warn.length?`<div class="mesmsg bad">Not showing green: ${warn.map(r=>r.n+(r.c==='soon'?' (grazing planned '+mesDm(r.g.next)+')':' (not grazed in the last '+st.win+' days)')).join(', ')}. Only send these if the farm confirms they're grazed and ready.</div>`:''}
-    <div class="meschk"><b>Before you send – tick each one (for every paddock above)</b>${MES_CHECKS.map(c=>`<label><input type="checkbox" data-mesck="${c[0]}" ${MES.ck[c[0]]?'checked':''}> ${c[1]}</label>`).join('')}</div>
-    <div class="mesform"><label>Submitted by<input id="mesBy" value="${ESC(who)}" placeholder="Your name"></label><label>Start date<input id="mesDate" type="date" value="${mesToday()}"></label>
-      <label class="full">Comments for ${ESC(st.con)}<textarea id="mesCom" rows="2" placeholder="e.g. enter off Mayfield Road"></textarea></label>
+    <div class="meschk"><b>Before you send – already ticked for you. Untick any that isn't right for every paddock above</b>${MES_CHECKS.map(c=>`<label><input type="checkbox" data-mesck="${c[0]}" ${MES.ck[c[0]]?'checked':''}> ${c[1]}</label>`).join('')}</div>
+    <div class="mesform"><label>Submitted by<input id="mesBy" value="${ESC(who)}" placeholder="Your name"></label><label>Start date<input id="mesDate" type="date" value="${ESC((MES.draft&&MES.draft.date)||mesToday())}"></label>
+      <label class="full">Comments for ${ESC(st.con)}<textarea id="mesCom" rows="2" placeholder="e.g. enter off Mayfield Road">${ESC((MES.draft&&MES.draft.com)||'')}</textarea></label>
       ${MES_URL?`<button class="btn" id="mesSend" ${MES.sending||!MES_CHECKS.every(c=>MES.ck[c[0]])?'disabled':''}>${MES.sending?'Sending…':`Send ${R.length} paddock${R.length>1?'s':''} to ${ESC(st.con)}`}</button><small>One email goes to the people switched on under Settings, with the paddocks in this order, a map and the season's loads; each paddock is added to the register.</small>`:''}</div>
-    ${MES.sent?`<div class="mesmsg ok">${ESC(MES.sent)}</div>`:''}</div>`; }
+    ${MES.fail?`<div class="mesmsg bad"><b>Not confirmed as sent.</b> ${ESC(MES.fail)}</div>`:''}</div>`; }
 // ---- MES: unbook a paddock (the register moves the row to its Cancelled tab and emails the same people as a booking that it is cancelled)
 function mesUnStart(id){ const r=((MES.data&&MES.data.rows)||[]).find(q=>q.id===id); if(!r) return; MES.unMsg=''; MES.on=null;
   MES.un={id,pad:+r.pad,date:r.date,block:r.block,by:STAFF.name||(()=>{ try{ return localStorage.getItem('gvmap.signer')||''; }catch(e){ return ''; } })(),why:'',ok:false,tell:true,busy:false}; }
@@ -4312,7 +4313,7 @@ function mesWire(panel){ mesSetWire(panel);
   panel.querySelectorAll('[data-mesp]').forEach(b=>b.addEventListener('click',e=>{ e.stopPropagation(); mesToggle(MES.block,b.dataset.mesp); officeRender(); }));
   panel.querySelectorAll('[data-mesrm]').forEach(b=>b.onclick=e=>{ e.preventDefault(); MES.list.splice(+b.dataset.mesrm,1); officeRender(); });
   panel.querySelectorAll('[data-mesup]').forEach(b=>b.onclick=e=>{ e.preventDefault(); const k=+b.dataset.mesup; const t=MES.list[k]; MES.list[k]=MES.list[k-1]; MES.list[k-1]=t; officeRender(); });
-  panel.querySelectorAll('[data-mesclr]').forEach(b=>b.onclick=e=>{ e.preventDefault(); MES.list=[]; MES.sel=null; officeRender(); });
+  panel.querySelectorAll('[data-mesclr]').forEach(b=>b.onclick=e=>{ e.preventDefault(); MES.list=[]; MES.sel=null; MES.fail=''; MES.draft=null; officeRender(); });
   panel.querySelectorAll('[data-mesck]').forEach(c=>c.onchange=()=>{ MES.ck[c.dataset.mesck]=c.checked; const s=document.getElementById('mesSend'); if(s) s.disabled=MES.sending||!MES_CHECKS.every(k=>MES.ck[k[0]]); });
   panel.querySelectorAll('[data-mesun]').forEach(b=>b.onclick=e=>{ e.preventDefault(); e.stopPropagation(); mesUnStart(b.dataset.mesun); officeRender(); const c=document.getElementById('mesUnCard'); if(c) c.scrollIntoView({block:'center'}); });
   panel.querySelectorAll('[data-meson]').forEach(b=>b.onclick=e=>{ e.preventDefault(); e.stopPropagation(); mesOnStart(b.dataset.meson); officeRender(); const c=document.getElementById('mesOnCard'); if(c) c.scrollIntoView({block:'center'}); });
@@ -4324,14 +4325,14 @@ function mesWire(panel){ mesSetWire(panel);
     go.onclick=e=>{ e.preventDefault(); mesUnSend(); }; document.getElementById('mesUnNo').onclick=e=>{ e.preventDefault(); MES.un=null; officeRender(); }; }
   const s=document.getElementById('mesSend'); if(s) s.onclick=mesSend; }
 async function mesSend(){ if(MES.sending||!MES_URL||!MES.list.length) return; const by=(document.getElementById('mesBy').value||'').trim(), date=document.getElementById('mesDate').value, com=(document.getElementById('mesCom').value||'').trim();
-  if(!by) return toast('Enter your name'); if(!date) return toast('Pick a date'); if(!MES_CHECKS.every(c=>MES.ck[c[0]])) return toast('Tick all four checks first'); if(!mesInWin(date,mesSet())) return toast('MES can only go on between 1 Oct and 31 Mar');
-  const R=mesBookingRows(); MES.sending=true; officeRender();
+  if(!by) return toast('Enter your name'); if(!date) return toast('Pick a date'); if(!MES_CHECKS.every(c=>MES.ck[c[0]])) return toast('All four checks need a tick'); if(!mesInWin(date,mesSet())) return toast('MES can only go on between 1 Oct and 31 Mar');
+  const R=mesBookingRows(); MES.draft={date,com}; MES.fail=''; MES.sending=true; officeRender();
   const blocks=[...new Set(R.map(r=>r.b))], maps=[];
   for(const b of blocks){ const png=await mesMapPng(b,MES.list.filter(x=>x.b===b)); if(png) maps.push({block:b,name:MES_BLOCKS.find(x=>x[0]===b)[1],png:png.split(',')[1]}); }
   const items=R.map(r=>({block:r.b,blockName:r.name,farm:r.farm,pad:r.n,ha:r.ha}));
   fetch(MES_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({tok:STAFF.tok,action:'addMany',items,date,by,comment:com,checks:MES_CHECKS.filter(c=>MES.ck[c[0]]).map(c=>c[1]).join('; '),maps,source:'GV1 dashboard'})}).then(r=>r.json())
-    .then(r=>{ MES.sending=false; if(r.ok){ R.forEach(x=>MES.data.rows.push({date,block:x.b,pad:x.n,by,comment:com})); MES.sent=r.emailed===false?`Paddock${R.length>1?'s':''} ${R.map(x=>x.n).join(', ')} added to the register, but nobody is switched on for MES emails, so ${mesSet().con} has not been told.`:`Sent – paddock${R.length>1?'s':''} ${R.map(x=>x.n).join(', ')} added to the register and emailed to ${r.sentTo||mesSet().con} in that order.`; MES.list=[]; MES.ck={}; try{ localStorage.setItem('gvmap.signer',by); }catch(e){} mesLoad(); } else toast(r.error||'Could not send'); officeRender(); })
-    .catch(()=>{ MES.sending=false; toast('No connection – not sent'); officeRender(); }); }
+    .then(r=>{ MES.sending=false; if(r.ok){ R.forEach(x=>MES.data.rows.push({date,block:x.b,pad:x.n,by,comment:com})); MES.sent=r.emailed===false?`Paddock${R.length>1?'s':''} ${R.map(x=>x.n).join(', ')} added to the register, but nobody is switched on for MES emails, so ${mesSet().con} has not been told.`:`Sent – paddock${R.length>1?'s':''} ${R.map(x=>x.n).join(', ')} added to the register and emailed to ${r.sentTo||mesSet().con} in that order.`; MES.list=[]; MES.ck=mesCkAll(); MES.draft=null; try{ localStorage.setItem('gvmap.signer',by); }catch(e){} mesLoad(); } else { MES.fail=(r.error||'The register did not take the booking')+'.'+(r.signin?' Nobody has been emailed and nothing was added to the register.':' Check the list below before you send it again.'); mesLoad(); } officeRender(); })
+    .catch(()=>{ MES.sending=false; MES.fail='The register did not answer, so check the list below before you send it again.'; officeRender(); }); }
 
 // ---- Cultivation whiteboard (same columns and key as the "Cultivation Board Template" sheet)
 const PFG=['pf','cw','mes'];
