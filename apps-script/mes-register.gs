@@ -81,9 +81,10 @@ function nextRow_(S, need) {
 // Real loads: this season's litres by month from the Tabula loads tab (Tabula job | Date MES went on | Paddock | Litres | …)
 function tabula_(season) {
   const s = sh_('Tabula loads'); if (!s) return null;
-  const o = {jobs: 0, litres: 0, last: '', months: {}, unmatched: 0}, seen = {};
+  const o = {jobs: 0, litres: 0, last: '', months: {}, unmatched: 0, est: 0, estJobs: 0}, seen = {};
   s.getDataRange().getValues().slice(1).forEach(r => { const id = String(r[0] || '').trim(), d = ymd_(r[1]), l = +r[3] || 0; if (!id || seen[id] || !isYmd_(d) || season_(d) !== season) return; seen[id] = 1;
-    if (l > 0) o.jobs++; o.litres += l; o.months[d.slice(0, 7)] = (o.months[d.slice(0, 7)] || 0) + l; if (d > o.last) o.last = d; if (l > 0 && !r[5]) o.unmatched++; });
+    if (l > 0) o.jobs++; o.litres += l; o.months[d.slice(0, 7)] = (o.months[d.slice(0, 7)] || 0) + l; if (d > o.last) o.last = d; if (l > 0 && !r[5]) o.unmatched++;
+    if (l > 0 && String(r[6]).trim() === 'Estimated') { o.est += l; o.estJobs++; } });   // jobs known only from Tabula's emails, counted at the guide
   sh_('Settings').getDataRange().getValues().forEach(r => { if (String(r[0]).trim() === 'Tabula emails last read') o.readAt = r[1] instanceof Date ? Utilities.formatDate(r[1], TZ, 'yyyy-MM-dd HH:mm') : String(r[1]); });
   return o;
 }
@@ -349,7 +350,7 @@ function bookingEmail_(o) {
   const kpi = (l, v, sub) => '<td style="padding:8px 10px;background:#fff;border-radius:6px;width:50%;vertical-align:top"><div style="font-size:12px;color:#6b7280">' + l + '</div><div style="font-size:20px;font-weight:700">' + v + '</div><div style="font-size:12px;color:#6b7280">' + sub + '</div></td>';
   const sd = new Date(P.season.slice(0, 4) + '-' + (st.appFrom || '10-01') + 'T12:00:00'), wk = Math.max(0, (Date.now() - sd) / 6048e5), avg = wk >= 1 ? PT.loads / wk : null;
   const progH = h2('Loads carted this season') +
-    '<p style="font-size:13px;color:#4b5563;margin:0 0 8px">' + esc(P.season) + ' season · target ' + st.target + ' loads (' + ML(st.target) + ' million litres) by ' + esc(P.endNice || P.end) + ' · ' + st.loadL.toLocaleString('en-NZ') + ' L per load. Counted from the litres on the Tabula job records' + (P.tabula && P.tabula.last ? ', up to ' + P.tabula.last.split('-').reverse().join('/') : '') + '. This booking is added once it is spread.</p>' +
+    '<p style="font-size:13px;color:#4b5563;margin:0 0 8px">' + esc(P.season) + ' season · target ' + st.target + ' loads (' + ML(st.target) + ' million litres) by ' + esc(P.endNice || P.end) + ' · ' + st.loadL.toLocaleString('en-NZ') + ' L per load. Counted from the litres on the Tabula job records' + (P.tabula && P.tabula.last ? ', up to ' + P.tabula.last.split('-').reverse().join('/') : '') + (P.tabula && P.tabula.estJobs ? '. About ' + Math.round(P.tabula.estLoads) + ' of these loads are estimates, from ' + P.tabula.estJobs + ' job' + (P.tabula.estJobs > 1 ? 's' : '') + ' waiting for the real litres' : '') + '. This booking is added once it is spread.</p>' +
     '<div style="height:12px;background:#e5e7eb;border-radius:6px;overflow:hidden"><div style="height:12px;width:' + pct.toFixed(1) + '%;background:#2e7d32"></div></div>' +
     '<table style="width:100%;border-collapse:separate;border-spacing:8px 0;margin:10px -8px 0"><tr>' +
     '<td style="width:50%;vertical-align:top;background:#f6f4f1;border-radius:8px;padding:8px"><div style="font-size:11px;font-weight:700;color:#9E0F2A;text-transform:uppercase;margin:0 0 6px">So far this season</div><table style="width:100%;border-collapse:separate;border-spacing:4px"><tr>' + kpi('Carted so far', Math.round(PT.loads) + ' loads', ML(PT.loads) + ' million litres · ' + PT.pads + ' paddocks · ' + PT.ha + ' ha') + kpi('Averaged so far', avg != null ? Math.round(avg) + ' loads' : '–', avg != null ? 'a week since 1 Oct (' + r1(wk) + ' wks)' : 'Season not started') + '</tr></table></td>' +
@@ -384,7 +385,7 @@ function status_(st) {
   const y0 = +S.slice(0, 4), end = (st.appTo < st.appFrom ? y0 + 1 : y0) + '-' + st.appTo, start = y0 + '-' + st.appFrom;
   const from = today < start ? start : today, daysLeft = Math.max(0, days_(from, end) + 1), weeks = daysLeft / 7, left = Math.max(0, st.target - loads);
   const env = env_();
-  return {ok: true, asAt: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), season: S, end: end, actual: true, tabula: T && {jobs: T.jobs, last: T.last, readAt: T.readAt || ''},
+  return {ok: true, asAt: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), season: S, end: end, actual: true, tabula: T && {jobs: T.jobs, last: T.last, readAt: T.readAt || '', estJobs: T.estJobs, estLoads: Math.round(T.est / st.loadL * 10) / 10},
     settings: {depth: st.depth, loadL: st.loadL, target: st.target, appFrom: st.appFrom, appTo: st.appTo, max: st.max, gap: st.gap, tol: st.tol, window: st.window},
     months: Object.keys(M).sort().map(k => ({month: k, pads: M[k].pads, ha: Math.round(M[k].ha * 10) / 10, loads: Math.round(M[k].loads * 10) / 10})),
     total: {pads: pads, ha: Math.round(ha * 10) / 10, loads: Math.round(loads * 10) / 10}, left: Math.round(left * 10) / 10,
