@@ -448,8 +448,9 @@ function checkHeddonBush() { CacheService.getScriptCache().remove("env4"); Logge
 // Dispatcher form: once a day before any MES. Spreader form: before each application, then the litres when finished.
 // officeAsk_ and spreadAsk_ hold every question, in Eise's order. The page and the emails both show these same lists, so they always match.
 // auto: true = filled in by a live reading or the register, shown with where it came from, and nobody can change it. Every other answer starts at Yes. Any No means stop.
-// While FORMS_TEST is true every entry is saved as a test: nothing is counted, marked as spread or emailed.
-const FORMS_TEST = true;
+// Live since 22 December 2026 (Dave). Set FORMS_TEST back to true to try something: entries are then marked Test, nothing is counted or marked as spread,
+// and the emails only go to Dave. Rows marked Test are left out of everything while it is false.
+const FORMS_TEST = false;
 const OFFICE_HEAD = ['Entered at', 'Date', 'Soil moisture (% water-filled pores, Heddon Bush)', 'Soil temperature (°C, Heddon Bush)', 'Rain forecast next 24 h (mm, Winton)', 'Heddon Bush reading at', 'Readings', 'No hazardous substance or waste', 'No human effluent treatment waste', 'MES allowed', 'Why not', 'Dispatcher', 'Test', 'Soil moisture status (SouthMaps)', 'Project', 'Customer', 'Emailed to'];
 const PROJECT = 'SPM - MES Spreading as Permitted Activity', CUSTOMER = 'Gladvale Farms', O_MAIL = 16;
 const CODE = {'Hamilton Block': 'HB', 'Kincaid Block': 'KB', 'Preston Block': 'PB', 'Ritchies Block': 'RB'};
@@ -471,10 +472,10 @@ function officeToday_() { const t = now_('yyyy-MM-dd'), r = formRows_('Dispatche
 
 // Booked paddocks still to do: no loads in Tabula yet, or a Tabula job still in progress
 function todo_(st) {
-  const S = season_(now_('yyyy-MM-dd')), all = rows_().filter(r => season_(r.date) === S), prog = {}, open = {};
+  const S = season_(now_('yyyy-MM-dd')), all = rows_().filter(r => season_(r.date) === S), prog = {}, open = {}, done = {};
   formRowsTab_().forEach(r => { if (/progress/i.test(r[6])) prog[r[5]] = 1; });
-  formRows_('Spreader forms').forEach(r => { if (r[S_OK] !== 'Yes' || (!FORMS_TEST && r[27] === 'Test')) return; if (r[S_LIT + 1] === 'Yes') delete open[r[5]]; else open[r[5]] = {form: r[0], at: r[1], spread: r[S_LIT]}; });
-  const out = all.filter(r => prog[r.id] || open[r.id] || !(r.loads > 0)).map(r => {
+  formRows_('Spreader forms').forEach(r => { if (r[S_OK] !== 'Yes' || (!FORMS_TEST && r[27] === 'Test')) return; if (r[S_LIT + 1] === 'Yes') { delete open[r[5]]; done[r[5]] = 1; } else open[r[5]] = {form: r[0], at: r[1], spread: r[S_LIT]}; });
+  const out = all.filter(r => prog[r.id] || open[r.id] || !(r.loads > 0 || done[r.id])).map(r => {
     const same = all.filter(x => x.block === r.block && x.pad === r.pad), no = same.slice().sort((a, b) => a.date < b.date ? -1 : 1).indexOf(r) + 1;
     const last = same.filter(x => x !== r).map(x => x.on || (x.loads > 0 ? x.date : '')).filter(Boolean).sort().pop() || '';
     return {id: r.id, block: r.block, blockName: r.blockName, pad: r.pad, date: r.date, no: no, ha: r.ha, last: last, state: prog[r.id] ? 'progress' : 'booked', open: open[r.id] || null};
