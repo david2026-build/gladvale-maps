@@ -5,7 +5,7 @@
 // starts at Yes; any No means stop. Loaded by mes-forms.js, which the website page points at. Entries stay tests until FORMS_TEST is off in the register.
 (function(){
   var URL_='https://script.google.com/macros/s/AKfycbx9o8kCjr3ok4Dnngb100NgP6lc5mNqajcLlSDHcCG1R7NWpLNXZMvYFyJ60g7AQStYkQ/exec';
-  var PAGE='/mes-daily-dispatch-forms.html', INFO='/mes-application-info.html', PUB=!!document.querySelector('.gvm[data-forms]'), MOVED=false;   // MOVED: the members page sends people to the forms page
+  var PAGE='/mes-daily-dispatch-forms.html', INFO='/mes-application-info.html', PUB=!!document.querySelector('.gvm[data-forms]'), MOVED=true;   // MOVED: the members page sends people to the forms page
   var CALL=window.GVMES_CALL||{};   // names and numbers stay on the members-only website page
   var SRC={sm:'https://southmaps.es.govt.nz/localmaps/viewer/?webmap=ec4089b160c44ab3a5fc741ff6c584d8', st:'https://envdata.es.govt.nz/?tab=graph&view=eyJkIjoic29pbC10ZW1wZXJhdHVyZS54bWwiLCJzIjoiQ2VudHJhbCBQbGFpbnMgQXF1aWZlciBhdCBIZWRkb24gQnVzaCIsIm0iOiJTb2lsIFRlbXBlcmF0dXJlICgxMCBjbSkiLCJpIjozNjV9', rain:'https://www.wunderground.com/weather/nz/winton'};
   var CSS=[
@@ -51,6 +51,7 @@
   if(!PUB&&MOVED&&location.hash==='#forms'){ location.replace(PAGE); return; }
   var secs=[].slice.call(root.children), by=function(t){ return secs.filter(function(s){ var h=s.querySelector('h2'); return h&&h.textContent.trim().indexOf(t)===0; })[0]; }, pad=by('Which paddock next'), who=by('Who to call'), prog=document.getElementById('gvmProg');
   if(!PUB){
+  (function(){ var w=document.createTreeWalker(root,4), t; while(t=w.nextNode()) if(/WasteCo/.test(t.nodeValue)) t.nodeValue=t.nodeValue.replace(/WasteCo dispatcher/g,'Dispatcher').replace(/WasteCo/g,'the transporter'); })();   // whoever carts it, not one company
   // MES information: OK to apply first, the four rules under the paddocks, real loads, GV1 and GV4 contacts
   if(rules&&pad){ rules.style.marginTop='14px'; pad.appendChild(rules); }
   [].forEach.call(cond.querySelectorAll('.who3 h4'),function(h){ h.textContent=h.textContent.replace(/(WasteCo|Transporter) dispatcher/,'Dispatcher'); });
