@@ -107,16 +107,22 @@ function doGet(e) {
     if (e && e.parameter && e.parameter.action === 'status') return out_(status_(st));
     if (e && e.parameter && e.parameter.action === 'forms') return out_(forms_(st));
     if (e && e.parameter && e.parameter.action === 'env') return out_({ok: true, env: env_()});
-    return out_({ok: true, rows: rows_().map(r => { const o = {id: r.id, date: r.date, block: r.block, pad: r.pad, by: r.by, comment: r.comment}; if (r.loads != null) o.loads = r.loads; if (r.on) o.on = r.on; return o; }),
-      grazing: grazing_(), tabula: tabula_(season_(Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'))),
-      settings: {contractor: st.contractor, max: st.max, gap: st.gap, tol: st.tol, soon: st.soon, window: st.window, depth: st.depth, loadL: st.loadL, target: st.target, appFrom: st.appFrom, appTo: st.appTo, maxDepth: st.maxDepth}});
+    return out_(list_(st, false));   // open to anyone with this address: which paddocks and when, no names, comments or booking ids
   } catch (err) { return out_({ok: false, error: String(err)}); }
 }
+function list_(st, staff) {
+  return {ok: true, staff: staff, rows: rows_().map(r => { const o = {date: r.date, block: r.block, pad: r.pad}; if (staff) { o.id = r.id; o.by = r.by; o.comment = r.comment; } if (r.loads != null) o.loads = r.loads; if (r.on) o.on = r.on; return o; }),
+      grazing: grazing_(), tabula: tabula_(season_(Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'))),
+      settings: {contractor: st.contractor, max: st.max, gap: st.gap, tol: st.tol, soon: st.soon, window: st.window, depth: st.depth, loadL: st.loadL, target: st.target, appFrom: st.appFrom, appTo: st.appTo, maxDepth: st.maxDepth}};
+}
+// Booking, unbooking, the date MES went on and the full list need a GV1 staff sign-in. The two forms don't: they are on a public page.
+const STAFF_ONLY = ['add', 'addMany', 'cancel', 'spread', 'list'], SIGN_IN = {ok: false, signin: true, error: 'Refresh this page and sign in to the dashboard again, then try once more'};
 
 function doPost(e) {
+  let b; try { b = JSON.parse(e.postData.contents || '{}'); if (STAFF_ONLY.indexOf(b.action) >= 0 && !who_(b.tok)) return out_(SIGN_IN); if (b.action === 'list') return out_(list_(settings_(), true)); }
+  catch (err) { return out_({ok: false, error: String(err)}); }
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
-    const b = JSON.parse(e.postData.contents || '{}');
     if (b.action === 'addMany') return out_(booking_(b));
     if (b.action === 'cancel') return out_(cancel_(b));
     if (b.action === 'spread') return out_(spread_(b));

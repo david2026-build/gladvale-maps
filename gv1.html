@@ -4011,7 +4011,7 @@ function mesEnvLoad(){ if(!MES_URL||MES.envLd) return; MES.envLd=true; fetch(MES
 function mesLoad(){ if(MES.loading) return; mesEnvLoad();
   if(!MES_URL){ MES.data={rows:MES_D.seed.map(r=>({date:r[0],block:r[1],pad:r[2],by:r[3],comment:r[4]})), grazing:MES_GZ_SEED, settings:{}, offline:true}; return; }
   MES.loading=true; MES.err='';
-  fetch(MES_URL+'?action=list',{cache:'no-store'}).then(r=>r.json()).then(r=>{ MES.loading=false; if(r.ok){ MES.data=r; if(!r.grazing||!Object.keys(r.grazing.pads||{}).length) MES.data.grazing=MES_GZ_SEED; } else MES.err=r.error||'Could not load the MES register'; if(OFTAB==='mes') officeRender(); })
+  mesSetPost({action:'list'}).then(r=>r&&r.error==='Unknown action'?fetch(MES_URL+'?action=list',{cache:'no-store'}).then(q=>q.json()):r).then(r=>{ MES.loading=false; if(r.ok){ MES.data=r; if(!r.grazing||!Object.keys(r.grazing.pads||{}).length) MES.data.grazing=MES_GZ_SEED; } else MES.err=r.error||'Could not load the MES register'; if(OFTAB==='mes') officeRender(); })
     .catch(()=>{ MES.loading=false; MES.err='No connection to the MES register'; if(OFTAB==='mes') officeRender(); }); }
 function mesRows(block,season){ const S=season||mesSeason(mesToday()); return ((MES.data&&MES.data.rows)||[]).filter(r=>r.block===block&&mesSeason(r.date)===S).sort((a,b)=>a.date<b.date?-1:1); }
 // The clock runs from the day MES went on where that is recorded (r.on), otherwise from the booked date: 62 days + 5 days' tolerance
@@ -4136,7 +4136,7 @@ function mesUnCard(){ const u=MES.un; if(!u||u.block!==MES.block) return MES.unM
       <button class="btn" id="mesUnGo" ${u.ok&&!u.busy?'':'disabled'}>${u.busy?'Unbooking…':ESC(u.tell?'Unbook '+u.pad+' and tell '+mesSet().con:'Unbook '+u.pad+' without an email')}</button> <button class="btn alt" id="mesUnNo">Keep it</button>
       <small>The email goes to the people switched on under Settings and asks ${ESC(mesSet().con)} to take the paddock off their list. Untick it only if they already know. The booking is kept on the register's Cancelled tab.</small></div></div>`; }
 function mesUnSend(){ const u=MES.un; if(!u||u.busy||!u.ok) return; if(!u.by.trim()) return toast('Enter your name'); u.busy=true; officeRender();
-  fetch(MES_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'cancel',id:u.id,pad:u.pad,date:u.date,by:u.by.trim(),why:u.why.trim(),notify:!!u.tell})}).then(r=>r.json())
+  fetch(MES_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({tok:STAFF.tok,action:'cancel',id:u.id,pad:u.pad,date:u.date,by:u.by.trim(),why:u.why.trim(),notify:!!u.tell})}).then(r=>r.json())
     .then(r=>{ u.busy=false; if(r.ok){ MES.data.rows=MES.data.rows.filter(q=>q.id!==u.id); MES.unMsg=`Paddock ${u.pad} is unbooked (was ${mesDm(u.date)}). `+(r.emailed?`The cancellation was emailed to ${r.sentTo}.`:u.tell?`The email did not go${r.mailError?' ('+r.mailError+')':''}, so ${mesSet().con} has not been told – please let them know.`:'No email was sent.'); MES.unBad=!!(u.tell&&!r.emailed); MES.un=null; mesLoad(); } else toast(r.error||'Could not unbook'); officeRender(); })
     .catch(()=>{ u.busy=false; toast('No connection – not unbooked'); officeRender(); }); }
 // ---- MES: the day MES went on (typed in from the contractor's record; kept on the register, column Q)
@@ -4149,7 +4149,7 @@ function mesOnCard(){ const o=MES.on; if(!o||o.block!==MES.block) return '';
 function mesOnStart(id){ const r=((MES.data&&MES.data.rows)||[]).find(q=>q.id===id); if(!r) return; MES.un=null; MES.on=null; MES.unMsg='';
   MES.on={id,pad:+r.pad,date:r.date,block:r.block,on:r.on||'',by:STAFF.name||(()=>{ try{ return localStorage.getItem('gvmap.signer')||''; }catch(e){ return ''; } })(),busy:false}; }
 function mesOnSend(){ const o=MES.on; if(!o||o.busy) return; if(!o.by.trim()) return toast('Enter your name'); o.busy=true; officeRender();
-  fetch(MES_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'spread',id:o.id,pad:o.pad,date:o.date,on:o.on,by:o.by.trim()})}).then(r=>r.json())
+  fetch(MES_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({tok:STAFF.tok,action:'spread',id:o.id,pad:o.pad,date:o.date,on:o.on,by:o.by.trim()})}).then(r=>r.json())
     .then(r=>{ o.busy=false; if(r.ok){ const q=MES.data.rows.find(x=>x.id===o.id); if(q){ if(o.on) q.on=o.on; else delete q.on; } MES.on=null; toast(o.on?`Saved – paddock ${o.pad}, ${mesDm(o.on)}`:`Date cleared for paddock ${o.pad}`); } else toast(r.error||'Could not save'); officeRender(); })
     .catch(()=>{ o.busy=false; toast('No connection – not saved'); officeRender(); }); }
 // ---- MES: one line per paddock – first booked, last MES, next ready and the countdown
@@ -4329,7 +4329,7 @@ async function mesSend(){ if(MES.sending||!MES_URL||!MES.list.length) return; co
   const blocks=[...new Set(R.map(r=>r.b))], maps=[];
   for(const b of blocks){ const png=await mesMapPng(b,MES.list.filter(x=>x.b===b)); if(png) maps.push({block:b,name:MES_BLOCKS.find(x=>x[0]===b)[1],png:png.split(',')[1]}); }
   const items=R.map(r=>({block:r.b,blockName:r.name,farm:r.farm,pad:r.n,ha:r.ha}));
-  fetch(MES_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'addMany',items,date,by,comment:com,checks:MES_CHECKS.filter(c=>MES.ck[c[0]]).map(c=>c[1]).join('; '),maps,source:'GV1 dashboard'})}).then(r=>r.json())
+  fetch(MES_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({tok:STAFF.tok,action:'addMany',items,date,by,comment:com,checks:MES_CHECKS.filter(c=>MES.ck[c[0]]).map(c=>c[1]).join('; '),maps,source:'GV1 dashboard'})}).then(r=>r.json())
     .then(r=>{ MES.sending=false; if(r.ok){ R.forEach(x=>MES.data.rows.push({date,block:x.b,pad:x.n,by,comment:com})); MES.sent=r.emailed===false?`Paddock${R.length>1?'s':''} ${R.map(x=>x.n).join(', ')} added to the register, but nobody is switched on for MES emails, so ${mesSet().con} has not been told.`:`Sent – paddock${R.length>1?'s':''} ${R.map(x=>x.n).join(', ')} added to the register and emailed to ${r.sentTo||mesSet().con} in that order.`; MES.list=[]; MES.ck={}; try{ localStorage.setItem('gvmap.signer',by); }catch(e){} mesLoad(); } else toast(r.error||'Could not send'); officeRender(); })
     .catch(()=>{ MES.sending=false; toast('No connection – not sent'); officeRender(); }); }
 
