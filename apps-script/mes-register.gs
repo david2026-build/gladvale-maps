@@ -454,7 +454,7 @@ const OFFICE_HEAD = ['Entered at', 'Date', 'Soil moisture (% water-filled pores,
 const PROJECT = 'SPM - MES Spreading as Permitted Activity', CUSTOMER = 'Gladvale Farms', O_MAIL = 16;
 const CODE = {'Hamilton Block': 'HB', 'Kincaid Block': 'KB', 'Preston Block': 'PB', 'Ritchies Block': 'RB'};
 const SPREAD_Q = ['No visible remains: solid animal waste or vegetative material containing animal excrement', 'No visible remains: vegetative material', '200 m from dwellings and places of assembly', '100 m from bores and water abstraction points', '20 m from the property boundary', '20 m from natural surface water courses', '20 m from artificial water courses', '20 m from wetlands', 'Application rate 3.5 mm or less', 'No uncontrolled spills'];
-const SPREAD_HEAD = ['Form', 'Entered at', 'Date', 'Farm / block', 'Paddock', 'Booking (Record ID)', 'Application no.', 'Last MES on this paddock'].concat(SPREAD_Q, ['No more than 2 this season (checked)', 'Two months since the last (checked)', 'OK to spread', 'Why not', 'Driver', 'Litres spread', 'Paddock finished', 'Anything to report', 'Finished at', 'Test', 'Farm code', 'Hectares', 'Rate worked out (mm)', 'Project', 'Customer', 'Emailed to', 'Dispatcher form allows MES (checked)']);
+const SPREAD_HEAD = ['Form', 'Entered at', 'Date', 'Farm / block', 'Paddock', 'Booking (Record ID)', 'Application no.', 'Last MES on this paddock'].concat(SPREAD_Q, ['No more than 2 this season (checked)', 'Two months since the last (checked)', 'OK to spread', 'Why not', 'Driver', 'Litres spread', 'Paddock finished', 'Anything to report', 'Finished at', 'Test', 'Farm code', 'Hectares', 'Rate worked out (mm)', 'Project', 'Customer', 'Emailed to', 'Dispatcher form allows MES (checked)', 'Average depth 10 mm or less (Rule 38)']);
 const S_OK = 20, S_LIT = 23, S_RATE = 30, S_MAIL = 33;   // columns (from 0) of "OK to spread" and "Litres spread"
 function now_(f) { return Utilities.formatDate(new Date(), TZ, f || 'yyyy-MM-dd HH:mm'); }
 function formSheet_(name, head) {
@@ -511,7 +511,7 @@ function whyNo_(Q) { return Q.filter(q => q.a === 'No').map(q => q.auto ? q.t + 
 const REM = 'No visible remains in the paddock from previous applications of ';
 const SPREAD_ASK = [['q0', REM + 'solid animal waste or vegetative material containing animal excrement'], ['q1', REM + 'vegetative material'], ['q2', 'No MES applied within 200 m of any dwelling or place of assembly'], ['q3', 'No MES applied within 100 m of any bore or water abstraction point'],
   ['q4', 'No MES applied within 20 m of the property boundary'], ['q5', 'No MES applied within 20 m of any natural surface water course'], ['q6', 'No MES applied within 20 m of any artificial water course'], ['q7', 'No MES applied within 20 m of any wetland'],
-  ['max', 'No more than 2 applications on this paddock this season'], ['q8', 'Application rate is 3.5 mm or less'], ['q9', 'No uncontrolled spills'], ['gap', 'At least two months since the last MES on this paddock', 1], ['office', 'The dispatcher\'s form is done today and says MES is allowed', 1]];
+  ['max', 'No more than 2 applications on this paddock this season'], ['q8', 'Application rate is 3.5 mm or less'], ['q9', 'No uncontrolled spills'], ['gap', 'At least two months since the last MES on this paddock', 1], ['office', 'The dispatcher\'s form is done today and says MES is allowed', 1], ['depth', 'Average depth of the material on the land surface is 10 mm or less', 1]];
 function spreadAsk_(st, t, off, n) {   // t = the paddock, or null before one is picked
   const N = n || {}, b = t && t.last && days_(t.last, now_('yyyy-MM-dd')) < st.gap ? nice_(Utilities.formatDate(new Date(new Date(t.last + 'T12:00:00').getTime() + st.gap * 864e5), TZ, 'yyyy-MM-dd')) : '';
   const auto = {max: {src: t ? 'Application ' + t.no + ' of ' + st.max : 'Shows once you pick the paddock', ok: t ? t.no <= st.max : null}, gap: {src: !t ? 'Shows once you pick the paddock' : t.last ? 'Last MES ' + nice_(t.last) + (b ? ', not until ' + b : '') : 'None this season', ok: t ? !b : null}, office: {src: !off ? 'Not done yet today' : 'Submitted at ' + off.at + (off.allowed ? ', MES allowed' : ', no MES today'), ok: !!off && off.allowed}};
@@ -543,13 +543,13 @@ function spreadForm_(b) {
   const st = settings_(), S = formSheet_('Spreader forms', SPREAD_HEAD), today = now_('yyyy-MM-dd');
   if (b.action === 'spreadCheck') {
     const by = clean_(b.by), t = todo_(st).filter(x => x.id === String(b.id || ''))[0];
-    if (!okAns_(b.n, SPREAD_Q.map((q, i) => 'q' + i))) return {ok: false, error: 'The form has changed, so refresh the page and submit it again'};
+    if (!okAns_(b.n, SPREAD_Q.map((q, i) => 'q' + i).concat('depth'))) return {ok: false, error: 'The form has changed, so refresh the page and submit it again'};
     if (!t) return {ok: false, error: 'That paddock is no longer on the to-do list, so refresh the page'};
     if (!by) return {ok: false, error: 'Enter your name'};
     if (t.open) return {ok: false, error: 'The form for this paddock is already done. Enter the litres instead'};
     const Q = spreadAsk_(st, t, officeToday_(), b.n), A = {}, why = whyNo_(Q); Q.forEach(q => { A[q.k] = q.a; });
     const id = 'F' + now_('yyMMddHHmmss') + Math.floor(Math.random() * 90 + 10), code = CODE[t.blockName] || t.blockName;
-    const row = [id, now_(), today, t.blockName, t.pad, t.id, t.no, t.last].concat(SPREAD_Q.map((q, i) => A['q' + i]), [A.max, A.gap, why.length ? 'No' : 'Yes', why.join('; '), by, '', '', '', '', FORMS_TEST ? 'Test' : '', code, t.ha || '', '', PROJECT, CUSTOMER, '', A.office]), at = S.getLastRow() + 1;
+    const row = [id, now_(), today, t.blockName, t.pad, t.id, t.no, t.last].concat(SPREAD_Q.map((q, i) => A['q' + i]), [A.max, A.gap, why.length ? 'No' : 'Yes', why.join('; '), by, '', '', '', '', FORMS_TEST ? 'Test' : '', code, t.ha || '', '', PROJECT, CUSTOMER, '', A.office, A.depth]), at = S.getLastRow() + 1;
     S.getRange(at, 1, 1, row.length).setNumberFormat('@').setValues([row.map(String)]);
     const mail = formMail_(st, spreadEmail_(Q, {date: nice_(today), at: now_('HH:mm'), farm: t.blockName + ' (' + code + ')', block: t.blockName, pad: t.id === 'TEST' ? 'Practice paddock' : t.pad, by: by, ok: !why.length}));
     if (mail.sentTo) S.getRange(at, S_MAIL + 1).setValue(mail.sentTo);
