@@ -102,6 +102,7 @@ function doGet(e) {
   try {
     const st = settings_();
     if (e && e.parameter && e.parameter.action === 'status') return out_(status_(st));
+    if (e && e.parameter && e.parameter.action === 'forms') return out_(forms_(st));
     if (e && e.parameter && e.parameter.action === 'env') return out_({ok: true, env: env_()});
     return out_({ok: true, rows: rows_().map(r => { const o = {id: r.id, date: r.date, block: r.block, pad: r.pad, by: r.by, comment: r.comment}; if (r.loads != null) o.loads = r.loads; if (r.on) o.on = r.on; return o; }),
       grazing: grazing_(), tabula: tabula_(season_(Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'))),
@@ -116,6 +117,8 @@ function doPost(e) {
     if (b.action === 'addMany') return out_(booking_(b));
     if (b.action === 'cancel') return out_(cancel_(b));
     if (b.action === 'spread') return out_(spread_(b));
+    if (b.action === 'officeForm') return out_(officeForm_(b));
+    if (b.action === 'spreadCheck' || b.action === 'spreadDone') return out_(spreadForm_(b));
     if (b.action === 'setGet' || b.action === 'setSave') return out_(rules_(b));
     if (b.action !== 'add') return out_({ok: false, error: 'Unknown action'});
     const blockName = String(b.blockName || ''), pad = parseInt(b.pad, 10), date = String(b.date || '').slice(0, 10);
@@ -420,3 +423,100 @@ function setupWeeklyTrigger() {
 
 // Run this once from the editor (Run menu) to grant the "connect to an external service" permission for the Heddon Bush readings.
 function checkHeddonBush() { CacheService.getScriptCache().remove("env2"); Logger.log(JSON.stringify(env_())); }
+
+// ---- The two MES forms on the MES Application Info page (Eise Venter, LEI, 22 Dec 2026: Rule 38 permitted activity)
+// Dispatcher form: once a day before any MES. Spreader form: before each application, then the litres when finished.
+// While FORMS_TEST is true every entry is saved as a test: nothing is counted, marked as spread or emailed.
+const FORMS_TEST = true;
+const OFFICE_HEAD = ['Entered at', 'Date', 'Soil moisture (% water-filled pores, Heddon Bush)', 'Soil temperature (°C, Heddon Bush)', 'Rain forecast next 24 h (mm)', 'Heddon Bush reading at', 'Readings', 'No hazardous substance or waste', 'No human effluent treatment waste', 'MES allowed', 'Why not', 'Dispatcher', 'Test'];
+const SPREAD_Q = ['No visible remains: solid animal waste or vegetative material containing animal excrement', 'No visible remains: vegetative material', '200 m from dwellings and places of assembly', '100 m from bores and water abstraction points', '20 m from the property boundary', '20 m from natural surface water courses', '20 m from artificial water courses', '20 m from wetlands', 'Application rate 3.5 mm or less', 'No uncontrolled spills'];
+const SPREAD_HEAD = ['Form', 'Entered at', 'Date', 'Farm / block', 'Paddock', 'Booking (Record ID)', 'Application no.', 'Last MES on this paddock'].concat(SPREAD_Q, ['No more than 2 this season (checked)', 'Two months since the last (checked)', 'OK to spread', 'Why not', 'Driver', 'Litres spread', 'Paddock finished', 'Anything to report', 'Finished at', 'Test']);
+const S_OK = 20, S_LIT = 23;   // columns (from 0) of "OK to spread" and "Litres spread"
+function now_(f) { return Utilities.formatDate(new Date(), TZ, f || 'yyyy-MM-dd HH:mm'); }
+function formSheet_(name, head) {
+  let s = sh_(name); if (s) return s;
+  s = SpreadsheetApp.getActive().insertSheet(name, SpreadsheetApp.getActive().getNumSheets());
+  s.getRange(1, 1, s.getMaxRows(), Math.min(head.length, s.getMaxColumns())).setNumberFormat('@');
+  if (s.getMaxColumns() < head.length) s.insertColumnsAfter(s.getMaxColumns(), head.length - s.getMaxColumns());
+  s.getRange(1, 1, 1, head.length).setValues([head]).setFontWeight('bold').setWrap(true); s.setFrozenRows(1); return s;
+}
+function formRows_(name) { const s = sh_(name); return s ? s.getDataRange().getDisplayValues().slice(1).filter(r => r[0]) : []; }
+function clean_(x, n) { const t = String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, n || 80); return /^[=+\-@]/.test(t) ? t.slice(1) : t; }
+function officeToday_() { const t = now_('yyyy-MM-dd'), r = formRows_('Dispatcher forms').filter(x => x[1] === t).pop(); return r ? {allowed: r[9] === 'Yes', at: r[0].slice(11), why: r[10]} : null; }
+
+// Booked paddocks still to do: no loads in Tabula yet, or a Tabula job still in progress
+function todo_(st) {
+  const S = season_(now_('yyyy-MM-dd')), all = rows_().filter(r => season_(r.date) === S), prog = {}, open = {};
+  formRowsTab_().forEach(r => { if (/progress/i.test(r[6])) prog[r[5]] = 1; });
+  formRows_('Spreader forms').forEach(r => { if (r[S_OK] !== 'Yes') return; if (r[S_LIT + 1] === 'Yes') delete open[r[5]]; else open[r[5]] = {form: r[0], at: r[1], spread: r[S_LIT]}; });
+  const out = all.filter(r => prog[r.id] || open[r.id] || !(r.loads > 0)).map(r => {
+    const same = all.filter(x => x.block === r.block && x.pad === r.pad), no = same.slice().sort((a, b) => a.date < b.date ? -1 : 1).indexOf(r) + 1;
+    const last = same.filter(x => x !== r).map(x => x.on || (x.loads > 0 ? x.date : '')).filter(Boolean).sort().pop() || '';
+    return {id: r.id, block: r.block, blockName: r.blockName, pad: r.pad, date: r.date, no: no, last: last, state: prog[r.id] ? 'progress' : 'booked', open: open[r.id] || null};
+  });
+  if (FORMS_TEST) out.push({id: 'TEST', block: 'ham', blockName: 'Hamilton Block', pad: 999, date: now_('yyyy-MM-dd'), no: 1, last: '', state: 'test', open: open.TEST || null});
+  return out;
+}
+function formRowsTab_() { const s = sh_('Tabula loads'); return s ? s.getDataRange().getDisplayValues().slice(1).filter(r => r[0]) : []; }
+function blocked_(t, st) {   // what the register can check by itself
+  const w = [], today = now_('yyyy-MM-dd');
+  if (t.no > st.max) w.push('This would be application ' + t.no + ' this season, the most is ' + st.max);
+  if (t.last && days_(t.last, today) < st.gap) w.push('Paddock ' + t.pad + ' last had MES on ' + nice_(t.last) + '. It can\'t have more until ' + nice_(Utilities.formatDate(new Date(new Date(t.last + 'T12:00:00').getTime() + st.gap * 864e5), TZ, 'yyyy-MM-dd')));
+  return w;
+}
+function nice_(d) { return Utilities.formatDate(new Date(d + 'T12:00:00'), TZ, 'EEE d MMM'); }
+
+function forms_(st) {
+  const env = env_(), C = cond_(st, {env: env});
+  return {ok: true, test: FORMS_TEST, asAt: C.asAt, env: env, reds: C.lights.filter(x => x[0] === 'r').map(x => x[1] + ': ' + x[2]), office: officeToday_(), loadL: st.loadL, questions: SPREAD_Q,
+    todo: todo_(st).map(t => { t.blocked = blocked_(t, st); return t; })};
+}
+
+function officeForm_(b) {
+  const st = settings_(), by = clean_(b.by), env = env_(), hb = env.hb || {}, man = [], why = [];
+  if (!by) return {ok: false, error: 'Enter your name'};
+  if (!/^(Yes|No)$/.test(b.haz) || !/^(Yes|No)$/.test(b.human)) return {ok: false, error: 'Answer both questions'};
+  const pick = (live, typed, lab, lo, hi) => { if (live != null) return live; const n = typed === '' || typed == null ? NaN : Number(typed); if (isNaN(n) || n < lo || n > hi) throw new Error(lab + ' has no live reading, so type it in'); man.push(lab); return n; };
+  let sm, tc, rn;
+  try { sm = pick(hb.sm, b.sm, 'Soil moisture', 0, 100); tc = pick(hb.st, b.tc, 'Soil temperature', -10, 40); rn = pick(env.rain24, b.rain, 'Rain', 0, 300); } catch (e) { return {ok: false, error: e.message}; }
+  const C = cond_(st, {env: {hb: {sm: sm, st: tc, at: hb.at}, rain24: rn, hbMax: env.hbMax}});
+  C.lights.forEach(x => { if (x[0] === 'r') why.push(x[1] + ': ' + x[2]); });
+  if (b.haz === 'No') why.push('MES contains a hazardous substance or hazardous waste'); if (b.human === 'No') why.push('MES includes waste from a human effluent treatment process');
+  const S = formSheet_('Dispatcher forms', OFFICE_HEAD), row = [now_(), now_('yyyy-MM-dd'), sm, tc, rn, hb.at || '', man.length ? 'Typed in: ' + man.join(', ') : 'Live', b.haz, b.human, why.length ? 'No' : 'Yes', why.join('; '), by, FORMS_TEST ? 'Test' : ''];
+  S.getRange(S.getLastRow() + 1, 1, 1, row.length).setNumberFormat('@').setValues([row.map(String)]);
+  return {ok: true, allowed: !why.length, why: why, at: row[0], sm: sm, tc: tc, rain: rn};
+}
+
+function spreadForm_(b) {
+  const st = settings_(), S = formSheet_('Spreader forms', SPREAD_HEAD), today = now_('yyyy-MM-dd');
+  if (b.action === 'spreadCheck') {
+    const by = clean_(b.by), t = todo_(st).filter(x => x.id === String(b.id || ''))[0], a = Array.isArray(b.a) ? b.a.map(String) : [];
+    if (!t) return {ok: false, error: 'That paddock is no longer on the to-do list, so refresh the page'};
+    if (!by) return {ok: false, error: 'Enter your name'};
+    if (t.open) return {ok: false, error: 'The checks for this paddock are already done. Enter the litres instead'};
+    if (a.length !== SPREAD_Q.length || a.some(x => !/^(Yes|No)$/.test(x))) return {ok: false, error: 'Answer every question'};
+    const why = [], off = officeToday_();
+    if (!off) why.push('The dispatcher\'s form hasn\'t been filled in today'); else if (!off.allowed) why.push('The dispatcher\'s form says no MES today' + (off.why ? ' (' + off.why + ')' : ''));
+    a.forEach((x, i) => { if (x === 'No') why.push('Answered No: ' + SPREAD_Q[i]); });
+    const auto = blocked_(t, st); auto.forEach(x => why.push(x));
+    const id = 'F' + now_('yyMMddHHmmss') + Math.floor(Math.random() * 90 + 10);
+    const row = [id, now_(), today, t.blockName, t.pad, t.id, t.no, t.last].concat(a, [t.no <= st.max ? 'Yes' : 'No', t.last && days_(t.last, today) < st.gap ? 'No' : 'Yes', why.length ? 'No' : 'Yes', why.join('; '), by, '', '', '', '', FORMS_TEST ? 'Test' : '']);
+    S.getRange(S.getLastRow() + 1, 1, 1, row.length).setNumberFormat('@').setValues([row.map(String)]);
+    return {ok: true, clear: !why.length, why: why, form: id};
+  }
+  const v = S.getDataRange().getDisplayValues(), k = v.findIndex((r, i) => i > 0 && r[0] === String(b.form || '')), lit = Math.round(Number(b.litres));
+  if (k < 0 || v[k][S_OK] !== 'Yes') return {ok: false, error: 'Do the checks for this paddock first'};
+  if (v[k][S_LIT + 1] === 'Yes') return {ok: false, error: 'This paddock is already finished'};
+  if (!(lit > 0 && lit <= 400000)) return {ok: false, error: 'Enter the litres spread'};
+  const sum = (+v[k][S_LIT] || 0) + lit, fin = b.finished === true;
+  S.getRange(k + 1, S_LIT + 1, 1, 4).setNumberFormat('@').setValues([[String(sum), fin ? 'Yes' : 'No', [v[k][S_LIT + 2], clean_(b.report, 500)].filter(Boolean).join('; '), now_()]]);
+  if (!FORMS_TEST) {   // live: the litres count as real loads, and the booking gets the date MES went on
+    const T = sh_('Tabula loads'), ids = T.getRange(1, 1, T.getMaxRows(), 1).getDisplayValues(); let n = ids.length; while (n > 1 && ids[n - 1][0] === '') n--;
+    const jobs = v[k][0] + '-' + now_('HHmmss');
+    if (n + 1 > T.getMaxRows()) T.insertRowsAfter(T.getMaxRows(), 50);
+    T.getRange(n + 1, 1, 1, 4).setValues([["'" + jobs, "'" + today, "'" + v[k][4], lit]]); T.getRange(n + 1, 6, 1, 3).setValues([[v[k][5], fin ? 'Complete' : 'Part done', 'Spreader form']]);
+    const X = sh_('Selections'), sv = X.getDataRange().getValues(), i = sv.findIndex((r, q) => q > 0 && String(r[9]) === v[k][5]);
+    if (i > 0) X.getRange(i + 1, SPREAD_COL).setValue("'" + today).setNote('From the spreader form, ' + now_());
+  }
+  return {ok: true, litres: sum, loads: Math.round(sum / st.loadL * 10) / 10, finished: fin};
+}
