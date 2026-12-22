@@ -4170,8 +4170,8 @@ function mesLabel(path,main,subs,o){ const q=path.match(/-?\d+\.\d+ -?\d+\.\d+/g
   let best={f:0}; for(const r of Math.abs(ang)<3?[0]:[0,ang]) for(const t of n?['stack','side']:['side']){ let f=o.max; while(f>=2.5&&!fits(lay[t],f,r)) f*=.95; if(f>=2.5&&f>best.f*1.04) best={f,r,t}; }
   if(!best.f){ if(n) return mesLabel(path,main,[],o); best={f:2.5,r:0,t:'side'}; }
   const f=best.f, T=(x,y,z,a,t,w)=>`<text x="${x.toFixed(1)}" y="${y.toFixed(1)}" dy=".35em" text-anchor="${a}" font-size="${z.toFixed(1)}" font-weight="${w}">${t}</text>`; let h='';
-  if(best.t==='side'){ const x0=-lay.side.w*f/2; h=n?T(x0,0,f,'start',main,800)+subs.map((t,i)=>T(x0+(mw+.4)*f,(i-(n-1)/2)*1.12*k*f,k*f,'start',t,700)).join(''):T(0,0,f,'middle',main,o.w||800); }
-  else { const y0=-lay.stack.h*f/2; h=T(0,y0+.4*f,f,'middle',main,800)+subs.map((t,i)=>T(0,y0+(.8+(i+.55)*1.15*k)*f,k*f,'middle',t,700)).join(''); }
+  if(best.t==='side'){ const x0=-lay.side.w*f/2; h=n?T(x0,0,f,'start',main,700)+subs.map((t,i)=>T(x0+(mw+.4)*f,(i-(n-1)/2)*1.12*k*f,k*f,'start',t,700)).join(''):T(0,0,f,'middle',main,o.w||700); }
+  else { const y0=-lay.stack.h*f/2; h=T(0,y0+.4*f,f,'middle',main,700)+subs.map((t,i)=>T(0,y0+(.8+(i+.55)*1.15*k)*f,k*f,'middle',t,700)).join(''); }
   return `<g transform="translate(${cx.toFixed(1)} ${cy.toFixed(1)})${best.r?` rotate(${best.r.toFixed(1)})`:''}" fill="${o.fill}" pointer-events="none">${h}</g>`; }
 // ---- MES: map picture for the email (built from the same outlines, booked paddocks numbered in order)
 function mesMapSvg(B,list){ const st=mesSet(), own=MES_PADS[B]; let shapes=[], view;
@@ -4251,7 +4251,7 @@ function officeMES(){
       else if(p.s==='two') a.push(st.max+' of '+st.max); else if(p.cnt) a.push(p.cnt+' of '+st.max); if(gz) a.push(gz); return a.slice(0,2); };
     mapH=`<div class="mesmap"><svg viewBox="${x0} ${y0} ${w} ${h}" role="img" aria-label="${name} MES paddocks" style="max-height:${innerWidth<=820?'none':'min(860px,88vh)'}"><rect x="${x0}" y="${y0}" width="${w}" height="${h}" fill="#3e4c3a"/>
       ${g.p.map(p=>{ const n=+p[0], el=pads.includes(n), x=el&&S.find(s=>s.n===n), bk=el&&mesInList(B,n)>=0, sel=MES.sel===n; return `<path d="${p[1]}" fill="${el?MES_COL[x.c]:'#8a9a86'}" fill-opacity="${el?1:.45}" stroke="${bk?'#1565c0':sel?'#0d47a1':'#fff'}" stroke-width="${bk?Math.max(2.2,fs*.35):sel?2:.7}" ${el?`data-mesp="${n}" style="cursor:pointer"`:''}><title>${p[0]}${el?'':' – not an MES paddock'}</title></path>`; }).join('')}
-      ${g.p.map(p=>{ const n=+p[0], el=pads.includes(n), x=el&&S.find(s=>s.n===n); return mesLabel(p[1],String(p[0]),el?sub(x):[],{x:p[3],y:p[4],max:el?fs*1.45:fs*.8,w:el?800:400,fill:el?mesInk(x.c):'rgba(255,255,255,.75)'}); }).join('')}</svg>
+      ${g.p.map(p=>{ const n=+p[0], el=pads.includes(n), x=el&&S.find(s=>s.n===n); return mesLabel(p[1],String(p[0]),el?sub(x):[],{x:p[3],y:p[4],max:el?fs*1.45:fs*.8,w:el?700:400,fill:el?mesInk(x.c):'rgba(255,255,255,.75)'}); }).join('')}</svg>
       <small>${B==='gv2'?'GV2 farm map, Southland Farm Mapping (surveyed 27 Feb 2026)':B==='gv4'?`GV4 farm map (June 2023). Grazing dates from the ${ESC((MES.data.grazing||MES_GZ_SEED).src)} (as at ${mesDm((MES.data.grazing||MES_GZ_SEED).asAt)})`:'GV3 / Hamilton / Preston work map, Southland Farm Mapping (surveyed 30 Aug 2025)'}. Faded paddocks aren't MES paddocks. Tap coloured paddocks to book them, in order.</small></div>`; }
   const offMap=MES_MAP[B]?pads.filter(n=>!MES_D.maps[MES_MAP[B]].p.some(p=>+p[0]===n)):[];
   const chip=x=>`<button data-mesp="${x.n}" style="background:${MES_COL[x.c]};color:${mesInk(x.c)};${MES.sel===x.n?'outline:3px solid #1a5fb4;':''}">${x.n}${tag(x)?' '+tag(x):''}</button>`;
