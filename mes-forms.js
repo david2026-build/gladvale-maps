@@ -19,7 +19,7 @@
     [].forEach.call(det.querySelectorAll('li'),function(l){ if(/^5 mm or less per application/.test(l.textContent)) l.textContent='3.5 mm or less per application, no more than 2 a season'; }); }
   if(prog){ var ph=prog.querySelector('h2'); if(ph) ph.textContent='Loads carted this season'; [].forEach.call(prog.querySelectorAll('li'),function(l){ if(/^Loads are worked out/.test(l.textContent)) l.textContent='Loads are the litres on the job records (Tabula loads tab on the register) divided by the load size.'; }); }
   if(who&&!/Kaleb/.test(who.textContent)){ var w=who.querySelector('.who'), c1=w&&w.children[0]; if(c1){ [['gv1','GV1'],['gv4','GV4']].forEach(function(x){ var n=c1.cloneNode(true), P=CALL[x[0]]||['',''], tw=document.createTreeWalker(n,4), t, a=n.matches('a')?n:n.querySelector('a');
-      while(t=tw.nextNode()) t.nodeValue=t.nodeValue.replace('GV2',x[1]).replace('Hayden Nicolson',P[0]).replace('027 313 5930',P[1]);
+      while(t=tw.nextNode()) t.nodeValue=t.nodeValue.replace('GV2',x[1]).replace((CALL.gv2||[])[0]||'~',P[0]).replace((CALL.gv2||[])[1]||'~',P[1]);
       if(a&&/^tel:/.test(a.getAttribute('href')||'')) a.setAttribute('href','tel:'+P[1].replace(/ /g,'')); if(x[0]==='gv1') w.insertBefore(n,c1); else w.appendChild(n); }); } }
   var box=document.createElement('div'); box.className='sec'; box.id='gvmForms'; cond.parentNode.insertBefore(box,cond.nextSibling);
 
