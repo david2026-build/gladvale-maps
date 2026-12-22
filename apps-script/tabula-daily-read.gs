@@ -6,6 +6,8 @@
  *
  * It is a script of its own, apart from the register's web app, so the public web app has no way into the mailbox.
  * It only reads mail (it can't send, change or delete any), and only opens the job sheet link in emails from Tabula.
+ * Loads the spreader driver has already entered on the MES forms are on the same tab (source "Spreader form"), so a Tabula job for the same
+ * paddock is left out: see onForm_. The write step must check it before it adds or updates any row.
  * Set-up: run setupDaily once. checkLinks() reads the reports whose links still work and only logs what it finds.
  */
 const TZ = 'Pacific/Auckland', REG = '1RqFuT2F35bX-xoLO7a4Y7yjazazrQsV9Ljr4tZA-uT8';
@@ -45,6 +47,12 @@ function sheetText_(m) {
   try {
     return UrlFetchApp.fetch('https://www.googleapis.com/drive/v3/files/' + f.id + '/export?mimeType=text/plain', {headers: {Authorization: 'Bearer ' + ScriptApp.getOAuthToken()}}).getContentText();
   } finally { Drive.Files.remove(f.id); }
+}
+
+// True when the spreader form already covers this Tabula job: same paddock, spread within a week either side (reports can carry a later date).
+// rows = the Tabula loads tab without its heading: job, date, paddock, litres, loads, booking id, state, source. Applications on one paddock are two months apart.
+function onForm_(rows, pad, date) {
+  return rows.some(r => String(r[7]).trim() === 'Spreader form' && String(r[2]).trim() === String(pad).trim() && Math.abs(days_(ymd_(r[1]), date)) <= 7);
 }
 
 // Test: read the reports whose links still work and log them. Writes nothing.
