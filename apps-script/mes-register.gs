@@ -458,13 +458,20 @@ function checkHeddonBush() { CacheService.getScriptCache().remove("env4"); Logge
 // Live since 22 December 2026 (Dave). Set FORMS_TEST back to true to try something: entries are then marked Test, nothing is counted or marked as spread,
 // and the emails only go to Dave. Rows marked Test are left out of everything while it is false.
 const FORMS_TEST = false;
-const OFFICE_HEAD = ['Entered at', 'Date', 'Soil moisture (% water-filled pores, Heddon Bush)', 'Soil temperature (°C, Heddon Bush)', 'Rain forecast next 24 h (mm, Winton)', 'Heddon Bush reading at', 'Readings', 'No hazardous substance or waste', 'No human effluent treatment waste', 'MES allowed', 'Why not', 'Dispatcher', 'Test', 'Soil moisture status (SouthMaps)', 'Project', 'Customer', 'Emailed to'];
-const PROJECT = 'SPM - MES Spreading as Permitted Activity', CUSTOMER = 'Gladvale Farms', O_MAIL = 16;
+const OFFICE_HEAD = ['Entered at', 'Date', 'Soil moisture (% water-filled pores, Heddon Bush)', 'Soil temperature (°C, Heddon Bush)', 'Rain forecast next 24 h (mm, Winton)', 'Heddon Bush reading at', 'Readings', 'No hazardous substance or waste', 'No human effluent treatment waste', 'MES allowed', 'Why not', 'Dispatcher', 'Test', 'Soil moisture status (SouthMaps)', 'Project', 'Customer', 'Emailed to', 'No MES from 5 pm to 8 am (consented only)', 'In season, not a weekend or public holiday (consented only)'];
+// Two types of spreading. The dispatcher picks one for the day and the driver's questions, litres and paddock list follow it (Dave, 23 Dec 2026).
+// Permitted = Rule 38 of the regional plan. Consented = discharge permit 20181437-01-V1, the conditions are in the comments below. It is kept in the Project column.
+const TYPES = {permitted: {name: 'Permitted activity', short: 'permitted', project: 'SPM - MES Spreading as Permitted Activity', limit: 10}, consented: {name: 'Consented activity', short: 'consented', project: 'SPM - MES Spreading as Consented Activity', limit: 5}};
+const type_ = x => /consented/i.test(String(x || '')) ? 'consented' : 'permitted';
+const YEAR_MM = 10, YEAR_N = 150, N_M3 = 1.155;   // condition 4: 10 mm a year; condition 5 and Rule 38: 150 kg N/ha from 1 July to 30 June; kg of nitrogen in a m3 of MES, the usual test as on GV1
+// Condition 1: only the MES Application Area on the plan in the MES Operational Management Plan (GV2 and GV3, outside the high nitrate area buffer). Hamilton and Preston are not on it.
+const onConsent_ = (blockName, pad) => /^GV[23]$/.test(blockName) && !(pad <= 19 || (pad >= 34 && pad <= 48) || (pad >= 200 && pad <= 213));
+const CUSTOMER = 'Gladvale Farms', O_MAIL = 16;
 const CODE = {'Hamilton Block': 'HB', 'Kincaid Block': 'KB', 'Preston Block': 'PB', 'Ritchies Block': 'RB'};
-const RATE_MAX = 5, RULE38_MAX = 10;   // mm in one application: the most we want (Dave, 23 Dec 2026: 3.5 is the average, under 5 leaves room for a second pass), and the depth limit in Rule 38
+const RATE_MAX = 5;   // mm in one application: the most we want (Dave, 23 Dec 2026: 3.5 is the average, under 5 leaves room for a second pass). It is also the most the consent allows
 const SPREAD_Q = ['No visible remains: solid animal waste or vegetative material containing animal excrement', 'No visible remains: vegetative material', '200 m from dwellings and places of assembly', '100 m from bores and water abstraction points', '20 m from the property boundary', '20 m from natural surface water courses', '20 m from artificial water courses', '20 m from wetlands', 'Application rate 5 mm or less', 'No uncontrolled spills'];
-const SPREAD_HEAD = ['Form', 'Entered at', 'Date', 'Farm / block', 'Paddock', 'Booking (Record ID)', 'Application no.', 'Last MES on this paddock'].concat(SPREAD_Q, ['No more than 2 this season (checked)', 'Two months since the last (checked)', 'OK to spread', 'Why not', 'Driver', 'Litres spread', 'Paddock finished', 'Anything to report', 'Finished at', 'Test', 'Farm code', 'Hectares', 'Rate worked out (mm)', 'Project', 'Customer', 'Emailed to', 'Dispatcher form allows MES (checked)', 'Average depth 10 mm or less (Rule 38)']);
-const S_OK = 20, S_LIT = 23, S_RATE = 30, S_MAIL = 33;   // columns (from 0) of "OK to spread" and "Litres spread"
+const SPREAD_HEAD = ['Form', 'Entered at', 'Date', 'Farm / block', 'Paddock', 'Booking (Record ID)', 'Application no.', 'Last MES on this paddock'].concat(SPREAD_Q, ['No more than 2 this season (checked)', 'Two months since the last (checked)', 'OK to spread', 'Why not', 'Driver', 'Litres spread', 'Paddock finished', 'Anything to report', 'Finished at', 'Test', 'Farm code', 'Hectares', 'Rate worked out (mm)', 'Project', 'Customer', 'Emailed to', 'Dispatcher form allows MES (checked)', 'Average depth 10 mm or less (Rule 38)', 'No animals in the paddock (consented only)', 'No soil cracks over 10 mm (consented only)', 'Between 8 am and 5 pm (consented only)', 'On the consented land (consented only)', 'Room left this year: nitrogen, and depth if consented (checked)']);
+const S_OK = 20, S_LIT = 23, S_RATE = 30, S_PROJ = 31, S_MAIL = 33;   // columns (from 0) of "OK to spread" and "Litres spread"
 function now_(f) { return Utilities.formatDate(new Date(), TZ, f || 'yyyy-MM-dd HH:mm'); }
 function formSheet_(name, head) {
   let s = sh_(name);
@@ -476,33 +483,39 @@ function formSheet_(name, head) {
 }
 function formRows_(name) { const s = sh_(name); return s ? s.getDataRange().getDisplayValues().slice(1).filter(r => r[0]) : []; }
 function clean_(x, n) { const t = String(x == null ? '' : x).replace(/\s+/g, ' ').trim().slice(0, n || 80); return /^[=+\-@]/.test(t) ? t.slice(1) : t; }
-function officeToday_() { const t = now_('yyyy-MM-dd'), r = formRows_('Dispatcher forms').filter(x => x[1] === t && (FORMS_TEST || x[12] !== 'Test')).pop(); return r ? {allowed: r[9] === 'Yes', at: r[0].slice(11), why: r[10]} : null; }
+function officeToday_() { const t = now_('yyyy-MM-dd'), r = formRows_('Dispatcher forms').filter(x => x[1] === t && (FORMS_TEST || x[12] !== 'Test')).pop(); return r ? {allowed: r[9] === 'Yes', at: r[0].slice(11), why: r[10], type: type_(r[14])} : null; }
 
 // Booked paddocks still to do: no loads in Tabula yet, or a Tabula job still in progress
 function todo_(st) {
   const S = season_(now_('yyyy-MM-dd')), all = rows_().filter(r => season_(r.date) === S), prog = {}, open = {}, done = {};
   formRowsTab_().forEach(r => { if (/progress/i.test(r[6])) prog[r[5]] = 1; });
-  formRows_('Spreader forms').forEach(r => { if (r[S_OK] !== 'Yes' || (!FORMS_TEST && r[27] === 'Test')) return; if (r[S_LIT + 1] === 'Yes') { delete open[r[5]]; done[r[5]] = 1; } else open[r[5]] = {form: r[0], at: r[1], spread: r[S_LIT]}; });
+  formRows_('Spreader forms').forEach(r => { if (r[S_OK] !== 'Yes' || (!FORMS_TEST && r[27] === 'Test')) return; if (r[S_LIT + 1] === 'Yes') { delete open[r[5]]; done[r[5]] = 1; } else open[r[5]] = {form: r[0], at: r[1], spread: r[S_LIT], type: type_(r[S_PROJ])}; });
   const out = all.filter(r => prog[r.id] || open[r.id] || !(r.loads > 0 || done[r.id])).map(r => {
     const same = all.filter(x => x.block === r.block && x.pad === r.pad), no = same.slice().sort((a, b) => a.date < b.date ? -1 : 1).indexOf(r) + 1;
     const last = same.filter(x => x !== r).map(x => x.on || (x.loads > 0 ? x.date : '')).filter(Boolean).sort().pop() || '';
-    return {id: r.id, block: r.block, blockName: r.blockName, pad: r.pad, date: r.date, no: no, ha: r.ha, last: last, state: prog[r.id] ? 'progress' : 'booked', open: open[r.id] || null};
+    // what this paddock has had this year from its other bookings, in mm
+    const mm = r.ha ? Math.round(same.filter(x => x !== r).reduce((a, x) => a + (x.loads > 0 ? x.loads : x.on ? x.counted || 0 : 0), 0) * st.loadL / r.ha / 1e3) / 10 : null;
+    return {id: r.id, mm: mm, block: r.block, blockName: r.blockName, pad: r.pad, date: r.date, no: no, ha: r.ha, last: last, state: prog[r.id] ? 'progress' : 'booked', open: open[r.id] || null};
   });
-  if (FORMS_TEST) out.push({id: 'TEST', block: 'ham', blockName: 'Hamilton Block', pad: 999, date: now_('yyyy-MM-dd'), no: 1, ha: 3.9, last: '', state: 'test', open: open.TEST || null});
+  if (FORMS_TEST) out.push({id: 'TEST', block: 'ham', blockName: 'Hamilton Block', pad: 999, date: now_('yyyy-MM-dd'), no: 1, ha: 3.9, mm: 0, last: '', state: 'test', open: open.TEST || null});
   return out;
 }
 function formRowsTab_() { const s = sh_('Tabula loads'); return s ? s.getDataRange().getDisplayValues().slice(1).filter(r => r[0]) : []; }
-function blocked_(t, st) {   // what the register can check by itself
+const nLeft_ = t => Math.floor((YEAR_N / N_M3 / 10 - (t.mm || 0)) * 10) / 10;   // mm that still fit under the nitrogen limit
+function room_mm_(t, type) { return Math.max(0, type === 'consented' ? Math.min(Math.round((YEAR_MM - (t.mm || 0)) * 10) / 10, nLeft_(t)) : nLeft_(t)); }
+function blocked_(t, st, type) {   // what the register can check by itself
   const w = [], today = now_('yyyy-MM-dd');
   if (t.no > st.max) w.push('This would be application ' + t.no + ' this season, the most is ' + st.max);
-  if (t.last && days_(t.last, today) < st.gap) w.push('Paddock ' + t.pad + ' last had MES on ' + nice_(t.last) + '. It can\'t have more until ' + nice_(Utilities.formatDate(new Date(new Date(t.last + 'T12:00:00').getTime() + st.gap * 864e5), TZ, 'yyyy-MM-dd')));
+  if (type === 'consented' && !onConsent_(t.blockName, +t.pad)) w.push('Paddock ' + t.pad + ' is not on the consented land');
+  if (room_mm_(t, type) <= 0) w.push('Paddock ' + t.pad + ' has had all the MES it can have this year');
+  if (type !== 'consented' && t.last && days_(t.last, today) < st.gap) w.push('Paddock ' + t.pad + ' last had MES on ' + nice_(t.last) + '. It can\'t have more until ' + nice_(Utilities.formatDate(new Date(new Date(t.last + 'T12:00:00').getTime() + st.gap * 864e5), TZ, 'yyyy-MM-dd')));
   return w;
 }
 function nice_(d) { return Utilities.formatDate(new Date(d + 'T12:00:00'), TZ, 'EEE d MMM'); }
 
 const STATUS = ['No Irrigation', 'Pulse', 'Low Rate', 'Safe for Irrigation'];   // the four answers on Eise's form
 function status4_(r) { const t = String(r || ''); return /^no\b/i.test(t) ? STATUS[0] : /pulse/i.test(t) ? STATUS[1] : /low/i.test(t) ? STATUS[2] : /safe/i.test(t) ? STATUS[3] : null; }
-function officeAsk_(st, env, typed, n) {
+function officeAsk_(st, env, typed, n, type) {
   const hb = env.hb || {}, lim = env.hbMax || 69, T = typed || {}, N = n || {}, L = cond_(st, {env: env}).lights.filter(x => x[0] === 'r' && /^(Application season|Working day)$/.test(x[1])).map(x => x[2]);
   const num = (live, k, lo, hi) => { if (live != null) return live; const v = T[k] === '' || T[k] == null ? NaN : Number(T[k]); return v >= lo && v <= hi ? v : null; };
   const sm = status4_(hb.rating) || (STATUS.indexOf(T.sm) >= 0 ? T.sm : null), tc = num(hb.st, 'tc', -10, 40), rn = num(env.winton, 'rain', 0, 300), wet = hb.sm != null && hb.sm > lim, at = hb.at ? ', read ' + hb.at : '';
@@ -512,28 +525,42 @@ function officeAsk_(st, env, typed, n) {
     {k: 'rain', t: 'Forecast 24-hour rainfall (Winton)', auto: true, live: env.winton != null, unit: 'mm', v: rn, show: rn == null ? null : rn + ' mm', src: 'Weather Underground, Winton', rule: 'More than 20 mm means MES is not allowed.', ok: rn == null ? null : rn < 20},
     {k: 'haz', t: 'MES does not contain any hazardous substance or hazardous waste'},
     {k: 'human', t: 'MES does not include any waste from a human effluent treatment process'},
-    {k: 'day', t: 'In the MES season (1 October to 31 March) and a working day', auto: true, add: true, src: L.join(', ') || nice_(now_('yyyy-MM-dd')), ok: !L.length}
-  ].map(q => ans_(q, N[q.k]));
+  ].concat(type !== 'consented' ? [] : [   // condition 12. Rule 38 has no hours, days or season
+    {k: 'hrs', t: 'No MES will be spread between 5 pm and 8 am', add: true},
+    {k: 'day', t: 'In the MES season (1 October to 31 March), and not a weekend or public holiday', auto: true, add: true, src: L.join(', ') || nice_(now_('yyyy-MM-dd')), ok: !L.length}
+  ]).map(q => ans_(q, N[q.k]));
 }
 function ans_(q, a) { q.a = q.auto ? (q.ok === false ? 'No' : 'Yes') : a === 'No' ? 'No' : 'Yes'; return q; }
 function whyNo_(Q) { return Q.filter(q => q.a === 'No').map(q => q.auto ? q.t + ': ' + (q.show || q.src) : 'Not confirmed: ' + q.t); }
 const REM = 'No visible remains in the paddock from previous applications of ';
-const SPREAD_ASK = [['q0', REM + 'solid animal waste or vegetative material containing animal excrement'], ['q1', REM + 'vegetative material'], ['q2', 'No MES applied within 200 m of any dwelling or place of assembly'], ['q3', 'No MES applied within 100 m of any bore or water abstraction point'],
+const P_ = 'permitted', C_ = 'consented';
+const SPREAD_ASK = [   // key, question, 1 = under "Also checked", and the type it belongs to when it is only for one
+  ['q0', REM + 'solid animal waste or vegetative material containing animal excrement', 0, P_], ['q1', REM + 'vegetative material', 0, P_], ['stock', 'No animals in the paddock', 0, C_], ['cracks', 'No soil cracks more than 10 mm wide in the paddock', 0, C_], ['q2', 'No MES applied within 200 m of any dwelling or place of assembly'], ['q3', 'No MES applied within 100 m of any bore or water abstraction point'],
   ['q4', 'No MES applied within 20 m of the property boundary'], ['q5', 'No MES applied within 20 m of any natural surface water course'], ['q6', 'No MES applied within 20 m of any artificial water course'], ['q7', 'No MES applied within 20 m of any wetland'],
-  ['max', 'No more than 2 applications on this paddock this season'], ['q8', 'Application rate is 5 mm or less'], ['q9', 'No uncontrolled spills'], ['gap', 'At least two months since the last MES on this paddock', 1], ['office', 'The dispatcher\'s form is done today and says MES is allowed', 1], ['depth', 'Average depth of the material on the land surface is 10 mm or less', 1]];
-function spreadAsk_(st, t, off, n) {   // t = the paddock, or null before one is picked
+  ['max', 'No more than 2 applications on this paddock this season'], ['q8', 'Application rate is 5 mm or less'], ['q9', 'No uncontrolled spills'], ['gap', 'At least two months since the last MES on this paddock', 1, P_], ['office', 'The dispatcher\'s form is done today and says MES is allowed', 1], ['depth', 'Average depth of the material on the land surface is 10 mm or less', 1, P_],
+  ['hours', 'It is between 8 am and 5 pm', 1, C_], ['land', 'The paddock is on the consented land', 1, C_], ['year', '', 1]];
+const YEAR_ASK = {permitted: 'No more than 150 kg of nitrogen a hectare on this paddock this year', consented: 'No more than 10 mm of MES or 150 kg of nitrogen a hectare on this paddock this year'};
+const askFor_ = type => SPREAD_ASK.filter(x => !x[3] || x[3] === type);
+function spreadAsk_(st, t, off, n, type) {   // t = the paddock, or null before one is picked
   const N = n || {}, b = t && t.last && days_(t.last, now_('yyyy-MM-dd')) < st.gap ? nice_(Utilities.formatDate(new Date(new Date(t.last + 'T12:00:00').getTime() + st.gap * 864e5), TZ, 'yyyy-MM-dd')) : '';
-  const auto = {max: {src: t ? 'Application ' + t.no + ' of ' + st.max : 'Shows once you pick the paddock', ok: t ? t.no <= st.max : null}, gap: {src: !t ? 'Shows once you pick the paddock' : t.last ? 'Last MES ' + nice_(t.last) + (b ? ', not until ' + b : '') : 'None this season', ok: t ? !b : null}, office: {src: !off ? 'Not done yet today' : 'Submitted at ' + off.at + (off.allowed ? ', MES allowed' : ', no MES today'), ok: !!off && off.allowed}};
-  return SPREAD_ASK.map(x => { const q = {k: x[0], t: x[1]}, u = auto[x[0]]; if (x[2]) q.add = true; if (u) { q.auto = true; q.src = u.src; q.ok = u.ok; } return ans_(q, N[x[0]]); });
+  const auto = {max: {src: t ? 'Application ' + t.no + ' of ' + st.max : 'Shows once you pick the paddock', ok: t ? t.no <= st.max : null}, gap: {src: !t ? 'Shows once you pick the paddock' : t.last ? 'Last MES ' + nice_(t.last) + (b ? ', not until ' + b : '') : 'None this season', ok: t ? !b : null}, office: {src: !off ? 'Not done yet today' : 'Submitted at ' + off.at + (off.allowed ? ', MES allowed' : ', no MES today'), ok: !!off && off.allowed},
+    hours: {src: 'It is ' + now_('h:mm a').toLowerCase() + ' now. No MES from 5 pm to 8 am', ok: +now_('H') >= 8 && +now_('H') < 17}, land: {src: !t ? 'Shows once you pick the paddock' : t.blockName + (onConsent_(t.blockName, +t.pad) ? ', on the consent map' : ', not on the consent map'), ok: t ? onConsent_(t.blockName, +t.pad) : null},
+    year: {src: !t ? 'Shows once you pick the paddock' : t.mm == null ? 'No hectares for this paddock, so it can\'t be worked out' : (t.mm ? t.mm + ' mm so far, about ' + Math.round(t.mm * 10 * N_M3) + ' kg of nitrogen' : 'None so far this year') + ', from MES only', ok: t ? room_mm_(t, type) > 0 : null}};
+  return askFor_(type).map(x => { const q = {k: x[0], t: x[1] || YEAR_ASK[type]}, u = auto[x[0]]; if (x[2]) q.add = true; if (u) { q.auto = true; q.src = u.src; q.ok = u.ok; } return ans_(q, N[x[0]]); });
 }
 const okAns_ = (n, keys) => n && typeof n === 'object' && keys.every(k => /^(Yes|No)$/.test(n[k]));
 
 function forms_(st) {
-  const env = env_(), off = officeToday_();
+  const env = env_(), off = officeToday_(), day = off ? off.type : 'permitted', T = {}; let left = 0;
+  Object.keys(TYPES).forEach(k => { T[k] = {name: TYPES[k].name, project: TYPES[k].project, limit: TYPES[k].limit, officeAsk: officeAsk_(st, env, null, null, k)}; });
+  // in the order they were booked on GV1, which is the order to spread them. Paddocks that aren't ready are left out (Dave and Eise, 23 Dec 2026)
+  const todo = todo_(st).filter(t => { t.type = t.open ? t.open.type : day; t.blocked = blocked_(t, st, t.type); if (t.open || !t.blocked.length) return true; if (day === 'consented' && !blocked_(t, st, 'permitted').length) left++; return false; }).map(t => {
+    const room = room_mm_(t, t.type); t.aim = Math.min(RATE_MAX, room); t.limit = Math.min(TYPES[t.type].limit, room);
+    t.code = CODE[t.blockName] || t.blockName; t.ask = spreadAsk_(st, t, off, null, t.type); t.id = pub_(t.id); return t;
+  });
   // This answer is open to anyone with the public forms page: no names, emails, comments or booking ids in it
-  return {ok: true, test: FORMS_TEST, env: {hb: env.hb, winton: env.winton}, office: off && {allowed: off.allowed, at: off.at}, officeAsk: officeAsk_(st, env), spreadAsk: spreadAsk_(st, null, off), loadL: st.loadL, depth: st.depth, rateMax: RATE_MAX, limit: RULE38_MAX, project: PROJECT, customer: CUSTOMER,
-    // in the order they were booked on GV1, which is the order to spread them. Paddocks that aren't ready are left out (Dave and Eise, 23 Dec 2026)
-    todo: todo_(st).filter(t => t.open || !blocked_(t, st).length).map(t => { t.blocked = blocked_(t, st); t.code = CODE[t.blockName] || t.blockName; t.ask = spreadAsk_(st, t, off); t.id = pub_(t.id); return t; })};
+  return {ok: true, test: FORMS_TEST, env: {hb: env.hb, winton: env.winton}, office: off && {allowed: off.allowed, at: off.at, type: off.type}, types: T, type: day, officeAsk: T[day].officeAsk, spreadAsk: spreadAsk_(st, null, off, null, day), loadL: st.loadL, depth: st.depth, rateMax: RATE_MAX, limit: TYPES[day].limit, project: TYPES[day].project, customer: CUSTOMER,
+    todo: todo, left: left};   // left = ready paddocks that can only be spread as permitted
 }
 
 // The forms page gets a scrambled id for each booking, so it can't be used to unbook or change one
@@ -557,34 +584,35 @@ function mailRoom_() {
 const FULL = {ok: false, error: 'Too many forms have come in just now. Wait ten minutes and try again, or call the farmer.'};
 
 function officeForm_(b) {
-  const st = settings_(), by = clean_(b.by), env = env_(), hb = env.hb || {};
-  if (!okAns_(b.n, ['haz', 'human'])) return {ok: false, error: 'The form has changed, so refresh the page and submit it again'};
+  const st = settings_(), by = clean_(b.by), env = env_(), hb = env.hb || {}, type = type_(b.type);
+  if (!okAns_(b.n, ['haz', 'human'].concat(type === 'consented' ? 'hrs' : []))) return {ok: false, error: 'The form has changed, so refresh the page and submit it again'};
   if (!by) return {ok: false, error: 'Enter your name'};
-  const Q = officeAsk_(st, env, b.typed, b.n), A = {}, miss = Q.filter(q => q.auto && q.ok === null); Q.forEach(q => { A[q.k] = q; });
+  const Q = officeAsk_(st, env, b.typed, b.n, type), A = {}, miss = Q.filter(q => q.auto && q.ok === null); Q.forEach(q => { A[q.k] = q; });
   if (miss.length) return {ok: false, error: 'There is no live reading for this one, so fill it in: ' + miss[0].t};
   if (!room_()) return FULL;
   const why = whyNo_(Q), man = Q.filter(q => q.live === false).map(q => q.t);
-  const S = formSheet_('Dispatcher forms', OFFICE_HEAD), row = [now_(), now_('yyyy-MM-dd'), hb.sm == null ? '' : hb.sm, A.tc.v, A.rain.v, hb.at || '', man.length ? 'Typed in: ' + man.join(', ') : 'Live', A.haz.a, A.human.a, why.length ? 'No' : 'Yes', why.join('; '), by, FORMS_TEST ? 'Test' : '', A.sm.v, PROJECT, CUSTOMER, ''], at = S.getLastRow() + 1;
+  const S = formSheet_('Dispatcher forms', OFFICE_HEAD), row = [now_(), now_('yyyy-MM-dd'), hb.sm == null ? '' : hb.sm, A.tc.v, A.rain.v, hb.at || '', man.length ? 'Typed in: ' + man.join(', ') : 'Live', A.haz.a, A.human.a, why.length ? 'No' : 'Yes', why.join('; '), by, FORMS_TEST ? 'Test' : '', A.sm.v, TYPES[type].project, CUSTOMER, '', A.hrs ? A.hrs.a : 'Not asked', A.day ? A.day.a : 'Not asked'], at = S.getLastRow() + 1;
   S.getRange(at, 1, 1, row.length).setNumberFormat('@').setValues([row.map(String)]);
-  const mail = formMail_(st, officeEmail_(Q, {date: nice_(row[1]), at: row[0].slice(11), by: by, allowed: !why.length, typed: man.length}));
+  const mail = formMail_(st, officeEmail_(Q, {date: nice_(row[1]), at: row[0].slice(11), by: by, allowed: !why.length, typed: man.length, type: type}));
   if (mail.sentTo) S.getRange(at, O_MAIL + 1).setValue(mail.sentTo);
-  return {ok: true, allowed: !why.length, why: why, at: row[0], mailed: !!mail.sentTo, mailError: mail.error ? 'Email not sent' : ''};
+  return {ok: true, type: type, allowed: !why.length, why: why, at: row[0], mailed: !!mail.sentTo, mailError: mail.error ? 'Email not sent' : ''};
 }
 
 function spreadForm_(b) {
   const st = settings_(), S = formSheet_('Spreader forms', SPREAD_HEAD), today = now_('yyyy-MM-dd');
   if (b.action === 'spreadCheck') {
-    const by = clean_(b.by), t = todo_(st).filter(x => pub_(x.id) === String(b.id || ''))[0];
-    if (!okAns_(b.n, SPREAD_Q.map((q, i) => 'q' + i).concat('depth'))) return {ok: false, error: 'The form has changed, so refresh the page and submit it again'};
+    const by = clean_(b.by), t = todo_(st).filter(x => pub_(x.id) === String(b.id || ''))[0], off = officeToday_(), type = off ? off.type : 'permitted';
+    if (b.type && type_(b.type) !== type) return {ok: false, error: 'The dispatcher has changed the type of spreading for today, so refresh the page and check the questions again'};
+    if (!okAns_(b.n, askFor_(type).map(x => x[0]))) return {ok: false, error: 'The form has changed, so refresh the page and submit it again'};
     if (!t) return {ok: false, error: 'That paddock is no longer on the to-do list, so refresh the page'};
     if (!by) return {ok: false, error: 'Enter your name'};
     if (t.open) return {ok: false, error: 'The form for this paddock is already done. Enter the litres instead'};
     if (!room_()) return FULL;
-    const Q = spreadAsk_(st, t, officeToday_(), b.n), A = {}, why = whyNo_(Q); Q.forEach(q => { A[q.k] = q.a; });
+    const Q = spreadAsk_(st, t, off, b.n, type), A = {}, why = whyNo_(Q); SPREAD_ASK.forEach(x => { A[x[0]] = 'Not asked'; }); Q.forEach(q => { A[q.k] = q.a; });
     const id = 'F' + now_('yyMMddHHmmss') + Math.floor(Math.random() * 90 + 10), code = CODE[t.blockName] || t.blockName;
-    const row = [id, now_(), today, t.blockName, t.pad, t.id, t.no, t.last].concat(SPREAD_Q.map((q, i) => A['q' + i]), [A.max, A.gap, why.length ? 'No' : 'Yes', why.join('; '), by, '', '', '', '', FORMS_TEST ? 'Test' : '', code, t.ha || '', '', PROJECT, CUSTOMER, '', A.office, A.depth]), at = S.getLastRow() + 1;
+    const row = [id, now_(), today, t.blockName, t.pad, t.id, t.no, t.last].concat(SPREAD_Q.map((q, i) => A['q' + i]), [A.max, A.gap, why.length ? 'No' : 'Yes', why.join('; '), by, '', '', '', '', FORMS_TEST ? 'Test' : '', code, t.ha || '', '', TYPES[type].project, CUSTOMER, '', A.office, A.depth, A.stock, A.cracks, A.hours, A.land, A.year]), at = S.getLastRow() + 1;
     S.getRange(at, 1, 1, row.length).setNumberFormat('@').setValues([row.map(String)]);
-    const mail = formMail_(st, spreadEmail_(Q, {date: nice_(today), at: now_('HH:mm'), farm: t.blockName + ' (' + code + ')', block: t.blockName, pad: t.id === 'TEST' ? 'Practice paddock' : t.pad, by: by, ok: !why.length}));
+    const mail = formMail_(st, spreadEmail_(Q, {date: nice_(today), at: now_('HH:mm'), farm: t.blockName + ' (' + code + ')', block: t.blockName, pad: t.id === 'TEST' ? 'Practice paddock' : t.pad, by: by, ok: !why.length, type: type}));
     if (mail.sentTo) S.getRange(at, S_MAIL + 1).setValue(mail.sentTo);
     return {ok: true, clear: !why.length, why: why, form: id, mailed: !!mail.sentTo, mailError: mail.error ? 'Email not sent' : ''};
   }
@@ -605,7 +633,7 @@ function spreadForm_(b) {
     const X = sh_('Selections'), sv = X.getDataRange().getValues(), i = sv.findIndex((r, q) => q > 0 && String(r[9]) === v[k][5]);
     if (i > 0) X.getRange(i + 1, SPREAD_COL).setValue("'" + today).setNote('From the spreader form, ' + now_());
   }
-  return {ok: true, litres: sum, loads: Math.round(sum / st.loadL * 10) / 10, finished: fin, rate: rate, over: rate != null && rate > RATE_MAX, mailed: !!mail.sentTo, mailError: mail.error ? 'Email not sent' : ''};
+  return {ok: true, litres: sum, loads: Math.round(sum / st.loadL * 10) / 10, finished: fin, rate: rate, over: rate != null && rate > RATE_MAX, overText: overText_(rate, type_(v[k][S_PROJ])), mailed: !!mail.sentTo, mailError: mail.error ? 'Email not sent' : ''};
 }
 
 // Confirmation emails for the two forms. Who gets them: the "Form emails" switch on the Email people tab (GV1 > MES applications > Settings).
@@ -619,27 +647,28 @@ function formMail_(st, E) {
     return {sentTo: P.map(p => p.name || p.company).join(', ')};
   } catch (err) { return {sentTo: '', error: String(err).slice(0, 200)}; }
 }
+function overText_(rate, type) { const lim = TYPES[type].limit; return rate == null || rate <= RATE_MAX ? '' : rate > lim ? 'over ' + lim + ' mm, the most ' + (type === 'consented' ? 'the consent allows' : 'Rule 38 allows') : 'over ' + RATE_MAX + ' mm'; }
 const COPY = {office: ['MES Office Form', '1uDHP6T-2RATTWLUsCvrVyJFuLasa1J8mimgwCv3frPA'], spread: ['MES Spreader Form', '1wyji5GBlHaNNcHqU28fRV-6-1QnpFvYa2MkiwJw6JwM']};   // the sheets everyone on the emails can open (the register itself is for the farm only)
-function mailBox_(head, ok, title, info, Q, foot) {   // info = the lines above the questions, Q = the questions as on the page
+function mailBox_(type, head, ok, title, info, Q, foot) {   // info = the lines above the questions, Q = the questions as on the page
   const X_ = /office/.test(head) ? COPY.office : COPY.spread, esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;'), td = 'padding:8px 10px;border-bottom:1px solid #e5e7eb;vertical-align:top', L = q => q.filter(x => !x.add), X = q => q.filter(x => x.add);
   const line = (q, i) => '<tr><td style="' + td + ';width:24px;color:#6b7280">' + (i + 1) + '</td><td style="' + td + '">' + esc(q.t) + (q.src ? '<br><span style="color:#6b7280">Automatic: ' + esc(q.live === false ? 'no live reading, filled in by the dispatcher' : q.src) + '</span>' : '') + '</td><td style="' + td + ';width:80px;text-align:right;font-weight:bold;color:' + (q.a === 'No' ? '#c62828' : '#2e7d32') + '">' + esc(q.show || q.a) + '</td></tr>';
   return '<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2328;max-width:680px">' + (FORMS_TEST ? '<p style="background:#fff8e1;padding:8px 12px;border-radius:6px">This is a test. No MES has been applied.</p>' : '') +
     '<h2 style="font-size:19px;margin:0 0 10px">' + esc(head) + '</h2><div style="padding:12px 16px;border-radius:8px;color:#fff;background:' + (ok ? '#2e7d32' : '#c62828') + '"><b style="font-size:17px">' + esc(title) + '</b></div>' +
-    '<table style="border-collapse:collapse;width:100%;margin-top:10px">' + [['Project', PROJECT], ['Customer', CUSTOMER]].concat(info).map(r => '<tr><td style="' + td + ';width:170px">' + esc(r[0]) + '</td><td style="' + td + '"><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>' +
+    '<table style="border-collapse:collapse;width:100%;margin-top:10px">' + [['Project', TYPES[type].project], ['Customer', CUSTOMER]].concat(info).map(r => '<tr><td style="' + td + ';width:170px">' + esc(r[0]) + '</td><td style="' + td + '"><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>' +
     (Q ? '<table style="border-collapse:collapse;width:100%;margin-top:16px">' + L(Q).map(line).join('') + '<tr><td colspan="3" style="padding:16px 10px 4px;font-weight:bold">Also checked</td></tr>' + X(Q).map((q, i) => line(q, L(Q).length + i)).join('') + '</table>' : '') +
     (foot ? '<p>' + esc(foot) + '</p>' : '') + '<p style="font-size:12px;color:#6b7280">Kept on the <a href="https://docs.google.com/spreadsheets/d/' + X_[1] + '/edit">' + X_[0] + '</a> sheet.</p></div>';
 }
 function officeEmail_(Q, o) {
-  return {subject: 'MES office form, ' + o.date + ': ' + (o.allowed ? 'MES allowed' : 'no MES today'),
-    html: mailBox_('MES applications: office form', o.allowed, 'MES applications allowed today: ' + (o.allowed ? 'Yes' : 'No'), [['Date', o.date + ', ' + o.at], ['Dispatcher', o.by]], Q, o.typed ? 'There was no live reading for ' + o.typed + ' of these, so the dispatcher filled it in.' : '')};
+  return {subject: 'MES office form, ' + o.date + ': ' + (o.allowed ? 'MES allowed' : 'no MES today') + ' (' + TYPES[o.type].short + ')',
+    html: mailBox_(o.type, 'MES applications: office form', o.allowed, 'MES applications allowed today: ' + (o.allowed ? 'Yes' : 'No'), [['Date', o.date + ', ' + o.at], ['Dispatcher', o.by]], Q, o.typed ? 'There was no live reading for ' + o.typed + ' of these, so the dispatcher filled it in.' : '')};
 }
 function spreadEmail_(Q, o) {
-  return {subject: 'MES spreader form, ' + (/^\d/.test(o.pad) ? 'paddock ' + o.pad : 'practice paddock') + ', ' + o.block + ': ' + (o.ok ? 'OK to apply' : 'do not apply MES'),
-    html: mailBox_('MES applications: spreader form', o.ok, o.ok ? 'All answers are Yes: MES can be applied' : 'Stopped: MES must not be applied', [['Date', o.date + ', ' + o.at], ['Farm name', o.farm], ['Paddock', o.pad], ['Driver', o.by]], Q)};
+  return {subject: 'MES spreader form, ' + (/^\d/.test(o.pad) ? 'paddock ' + o.pad : 'practice paddock') + ', ' + o.block + ': ' + (o.ok ? 'OK to apply' : 'do not apply MES') + ' (' + TYPES[o.type].short + ')',
+    html: mailBox_(o.type, 'MES applications: spreader form', o.ok, o.ok ? 'All answers are Yes: MES can be applied' : 'Stopped: MES must not be applied', [['Date', o.date + ', ' + o.at], ['Farm name', o.farm], ['Paddock', o.pad], ['Driver', o.by]], Q)};
 }
 function litresEmail_(r, st) {
-  const L = +r[S_LIT] || 0, rate = r[S_RATE] === '' ? null : +r[S_RATE], over = rate != null && rate > RATE_MAX, test = r[5] === 'TEST';
+  const L = +r[S_LIT] || 0, rate = r[S_RATE] === '' ? null : +r[S_RATE], type = type_(r[S_PROJ]), over = overText_(rate, type), test = r[5] === 'TEST';
   return {subject: 'MES finished, ' + (test ? 'practice paddock' : 'paddock ' + r[4]) + ', ' + r[3] + ': ' + L.toLocaleString('en-NZ') + ' litres',
-    html: mailBox_('MES applications: paddock finished', !over, over ? 'Finished, but over ' + RATE_MAX + ' mm' : 'Paddock finished', [['Date', nice_(r[2])], ['Farm name', r[3] + ' (' + r[28] + ')'], ['Paddock', test ? 'Practice paddock' : r[4]], ['Driver', r[22]], ['Litres spread', L.toLocaleString('en-NZ') + ' L, about ' + Math.round(L / st.loadL * 10) / 10 + ' loads'],
+    html: mailBox_(type, 'MES applications: paddock finished', !over, over ? 'Finished, but ' + over : 'Paddock finished', [['Date', nice_(r[2])], ['Farm name', r[3] + ' (' + r[28] + ')'], ['Paddock', test ? 'Practice paddock' : r[4]], ['Driver', r[22]], ['Litres spread', L.toLocaleString('en-NZ') + ' L, about ' + Math.round(L / st.loadL * 10) / 10 + ' loads'],
       ['Rate worked out', rate == null ? 'Not known, no hectares for this paddock' : rate + ' mm over ' + r[29] + ' ha'], ['Anything to report', r[25] || 'Nothing']])};
 }
