@@ -616,14 +616,15 @@ function formMail_(st, E) {
     return {sentTo: P.map(p => p.name || p.company).join(', ')};
   } catch (err) { return {sentTo: '', error: String(err).slice(0, 200)}; }
 }
+const COPY = {office: ['MES Office Form', '1uDHP6T-2RATTWLUsCvrVyJFuLasa1J8mimgwCv3frPA'], spread: ['MES Spreader Form', '1wyji5GBlHaNNcHqU28fRV-6-1QnpFvYa2MkiwJw6JwM']};   // the sheets everyone on the emails can open (the register itself is for the farm only)
 function mailBox_(head, ok, title, info, Q, foot) {   // info = the lines above the questions, Q = the questions as on the page
-  const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;'), td = 'padding:8px 10px;border-bottom:1px solid #e5e7eb;vertical-align:top', L = q => q.filter(x => !x.add), X = q => q.filter(x => x.add);
+  const X_ = /office/.test(head) ? COPY.office : COPY.spread, esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;'), td = 'padding:8px 10px;border-bottom:1px solid #e5e7eb;vertical-align:top', L = q => q.filter(x => !x.add), X = q => q.filter(x => x.add);
   const line = (q, i) => '<tr><td style="' + td + ';width:24px;color:#6b7280">' + (i + 1) + '</td><td style="' + td + '">' + esc(q.t) + (q.src ? '<br><span style="color:#6b7280">Automatic: ' + esc(q.live === false ? 'no live reading, filled in by the dispatcher' : q.src) + '</span>' : '') + '</td><td style="' + td + ';width:80px;text-align:right;font-weight:bold;color:' + (q.a === 'No' ? '#c62828' : '#2e7d32') + '">' + esc(q.show || q.a) + '</td></tr>';
   return '<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2328;max-width:680px">' + (FORMS_TEST ? '<p style="background:#fff8e1;padding:8px 12px;border-radius:6px">This is a test. No MES has been applied.</p>' : '') +
     '<h2 style="font-size:19px;margin:0 0 10px">' + esc(head) + '</h2><div style="padding:12px 16px;border-radius:8px;color:#fff;background:' + (ok ? '#2e7d32' : '#c62828') + '"><b style="font-size:17px">' + esc(title) + '</b></div>' +
     '<table style="border-collapse:collapse;width:100%;margin-top:10px">' + [['Project', PROJECT], ['Customer', CUSTOMER]].concat(info).map(r => '<tr><td style="' + td + ';width:170px">' + esc(r[0]) + '</td><td style="' + td + '"><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>' +
     (Q ? '<table style="border-collapse:collapse;width:100%;margin-top:16px">' + L(Q).map(line).join('') + '<tr><td colspan="3" style="padding:16px 10px 4px;font-weight:bold">Also checked</td></tr>' + X(Q).map((q, i) => line(q, L(Q).length + i)).join('') + '</table>' : '') +
-    (foot ? '<p>' + esc(foot) + '</p>' : '') + '<p style="font-size:12px;color:#6b7280">Kept on the <a href="' + SpreadsheetApp.getActive().getUrl() + '">MES Applications Register</a>. Questions from the forms by Eise Venter, Lowe Environmental Impact.</p></div>';
+    (foot ? '<p>' + esc(foot) + '</p>' : '') + '<p style="font-size:12px;color:#6b7280">Kept on the <a href="https://docs.google.com/spreadsheets/d/' + X_[1] + '/edit">' + X_[0] + '</a> sheet.</p></div>';
 }
 function officeEmail_(Q, o) {
   return {subject: 'MES office form, ' + o.date + ': ' + (o.allowed ? 'MES allowed' : 'no MES today'),
