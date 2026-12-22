@@ -23,6 +23,7 @@ const ES_SITES = 'https://envdata.es.govt.nz/services/sites.ashx?f=soil-moisture
 const ES_RATING = 'https://maps.es.govt.nz/server/rest/services/Public/RiversRainfall/MapServer/0/query?where=' + encodeURIComponent("CommonName='Heddon Bush'") + '&outFields=Rating,Value,Date&returnGeometry=false&f=json';
 const HB_MAX = 69;   // no MES when water-filled pores are above 69% at Heddon Bush (above "safe / low-rate / pulse irrigation")
 const DASH_FC = 'https://script.google.com/macros/s/AKfycbyjpYbL9yBzKs-4a-VxgNqF_mKoF3cAbBNNUdag0_WjvvtFYA6d5LVkIm2jP1CWGTYI/exec?series=forecast&days=2';   // GV1 dashboard backend: hourly Yr (met.no) forecast for the farm
+const WU_HOURLY = 'https://www.wunderground.com/hourly/nz/winton/date/';   // the Winton site in Eise's guide: rain for each of the coming hours
 const TZ = 'Pacific/Auckland';
 const BLOCK = {'GV1': 'gv1', 'GV2': 'gv2', 'GV3': 'gv3', 'Hamilton Block': 'ham', 'Preston Block': 'pre', 'GV4': 'gv4'};
 const LABEL = {'GV1': 'GV1', 'GV2': 'GV2', 'GV3': 'GV3', 'Hamilton Block': 'Hamiltons', 'Preston Block': 'Prestons', 'GV4': 'GV4'};
@@ -337,7 +338,7 @@ function bookingEmail_(o) {
   const condH = !C ? '' : h2('Is it OK to apply MES today?') +
     '<div style="padding:10px 14px;border-radius:8px;background:' + BG[C.w] + ';border-left:6px solid ' + COL[C.w] + '"><b style="font-size:16px">' + ({g: 'Good to go today', a: 'Check before booking', r: 'Not today'})[C.w] + '</b><br><span style="font-size:12px;color:#6b7280">As at ' + esc(C.asAt) + (C.hbAt ? ' · Heddon Bush reading ' + esc(C.hbAt) : '') + '</span></div>' +
     '<table style="border-collapse:collapse;width:100%;margin-top:6px">' + C.lights.map(x => '<tr><td style="padding:6px 8px;width:18px;border-bottom:1px solid #f0f0f0"><span style="display:inline-block;width:14px;height:14px;border-radius:7px;background:' + COL[x[0]] + '"></span></td><td style="padding:6px 8px;border-bottom:1px solid #f0f0f0"><b>' + esc(x[1]) + '</b></td><td style="padding:6px 8px;border-bottom:1px solid #f0f0f0;color:#374151">' + esc(x[2]) + '</td></tr>').join('') + '</table>' +
-    '<p style="font-size:12px;color:#6b7280">Soil moisture and temperature are live from Environment Southland\'s Heddon Bush site (consent condition 7: no MES above 69% water-filled pores). Rain is the 24-hour forecast for the farm.</p>';
+    '<p style="font-size:12px;color:#6b7280">Soil moisture and temperature are live from Environment Southland\'s Heddon Bush site (consent condition 7: no MES above 69% water-filled pores). Rain is the next 24 hours at Winton, from Weather Underground.</p>';
   const mon = k => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4), PT = P.total, pct = Math.min(100, PT.loads / st.target * 100);
   const kpi = (l, v, sub) => '<td style="padding:8px 10px;background:#fff;border-radius:6px;width:50%;vertical-align:top"><div style="font-size:12px;color:#6b7280">' + l + '</div><div style="font-size:20px;font-weight:700">' + v + '</div><div style="font-size:12px;color:#6b7280">' + sub + '</div></td>';
   const sd = new Date(P.season.slice(0, 4) + '-' + (st.appFrom || '10-01') + 'T12:00:00'), wk = Math.max(0, (Date.now() - sd) / 6048e5), avg = wk >= 1 ? PT.loads / wk : null;
@@ -387,7 +388,7 @@ function status_(st) {
 
 // Heddon Bush soil moisture + soil temperature (Environment Southland, live) and the 24 h rain forecast (from the GV1 dashboard backend)
 function env_() {
-  const c = CacheService.getScriptCache(), hit = c.get('env3');
+  const c = CacheService.getScriptCache(), hit = c.get('env4');
   if (hit) return JSON.parse(hit);
   const env = {hb: null, rain24: null, hbMax: HB_MAX, err: []}; let rating = null;
   try { const f = JSON.parse(UrlFetchApp.fetch(ES_RATING, {muteHttpExceptions: true}).getContentText()).features || [], a = f.length ? f[0].attributes : null; rating = a && a.Rating ? String(a.Rating).slice(0, 40) : null; if (!rating) env.err.push('No SouthMaps status'); } catch (err) { env.err.push('SouthMaps: ' + String(err).slice(0, 200)); }
@@ -403,8 +404,23 @@ function env_() {
   try { const d = JSON.parse(UrlFetchApp.fetch(DASH_FC, {muteHttpExceptions: true}).getContentText()), now = Date.now();
     if (d && d.pts) env.rain24 = Math.round(d.pts.filter(p => p[0] >= now && p[0] < now + 864e5).reduce((a, p) => a + (+p[2] || 0), 0) * 10) / 10;
     else env.err.push('Rain: no forecast'); } catch (err) { env.err.push('Rain: ' + String(err).slice(0, 200)); }
-  if (env.hb || env.rain24 != null) c.put('env3', JSON.stringify(env), 900);
+  env.winton = winton_(env); if (env.winton != null) env.rain24 = env.winton;   // Winton first (David, 22 Dec 2026); the farm forecast only fills in for the lights if that site can't be read
+  if (env.hb || env.rain24 != null) c.put('env4', JSON.stringify(env), 900);
   return env;
+}
+
+// Rain at Winton for the next 24 hours, in mm: the hourly amounts on Weather Underground's Winton pages for today and tomorrow, added up
+function winton_(env) {
+  try {
+    const day = n => Utilities.formatDate(new Date(Date.now() + n * 864e5), TZ, 'yyyy-MM-dd'), H = +Utilities.formatDate(new Date(), TZ, 'H'), mm = [];
+    UrlFetchApp.fetchAll([0, 1].map(n => ({url: WU_HOURLY + day(n), muteHttpExceptions: true}))).forEach((r, n) => {
+      if (r.getResponseCode() !== 200) throw new Error('HTTP ' + r.getResponseCode());
+      const h = r.getContentText(), b = h.slice(h.indexOf('<tbody'), h.indexOf('</tbody'));
+      b.split('</tr>').forEach(t => { const c = (t.match(/<td[\s\S]*?<\/td>/g) || []).map(x => x.replace(/<[^>]*>/g, '').trim()), t0 = (c[0] || '').match(/^(\d+):\d+ (am|pm)/i), hr = t0 ? +t0[1] % 12 + (/pm/i.test(t0[2]) ? 12 : 0) : 0, m = c.length > 5 && c[5].match(/^([\d.]+)\s*(mm|cm|in)/); if (m && (n || hr >= H)) mm.push(+m[1] * (m[2] === 'in' ? 25.4 : m[2] === 'cm' ? 10 : 1)); });
+    });
+    if (mm.length < 20) throw new Error('only ' + mm.length + ' hours');
+    return Math.round(mm.slice(0, 24).reduce((a, x) => a + x, 0) * 10) / 10;
+  } catch (err) { env.err.push('Winton: ' + String(err).slice(0, 200)); return null; }
 }
 
 // Monday 7 am: last week's selected paddocks (same idea as Clappia's "Weekly MES Report")
@@ -426,15 +442,15 @@ function setupWeeklyTrigger() {
 }
 
 // Run this once from the editor (Run menu) to grant the "connect to an external service" permission for the Heddon Bush readings.
-function checkHeddonBush() { CacheService.getScriptCache().remove("env3"); Logger.log(JSON.stringify(env_())); }
+function checkHeddonBush() { CacheService.getScriptCache().remove("env4"); Logger.log(JSON.stringify(env_())); }
 
 // ---- The two MES forms on the MES Application Info page (Eise Venter, LEI, 22 Dec 2026: Rule 38 permitted activity)
 // Dispatcher form: once a day before any MES. Spreader form: before each application, then the litres when finished.
 // officeAsk_ and spreadAsk_ hold every question, in Eise's order. The page and the emails both show these same lists, so they always match.
-// Every answer starts at Yes. What the register or a live reading can check turns to a fixed No by itself. Any No means stop.
+// auto: true = filled in by a live reading or the register, shown with where it came from, and nobody can change it. Every other answer starts at Yes. Any No means stop.
 // While FORMS_TEST is true every entry is saved as a test: nothing is counted, marked as spread or emailed.
 const FORMS_TEST = true;
-const OFFICE_HEAD = ['Entered at', 'Date', 'Soil moisture (% water-filled pores, Heddon Bush)', 'Soil temperature (°C, Heddon Bush)', 'Rain forecast next 24 h (mm)', 'Heddon Bush reading at', 'Readings', 'No hazardous substance or waste', 'No human effluent treatment waste', 'MES allowed', 'Why not', 'Dispatcher', 'Test', 'Soil moisture status (SouthMaps)', 'Project', 'Customer', 'Emailed to'];
+const OFFICE_HEAD = ['Entered at', 'Date', 'Soil moisture (% water-filled pores, Heddon Bush)', 'Soil temperature (°C, Heddon Bush)', 'Rain forecast next 24 h (mm, Winton)', 'Heddon Bush reading at', 'Readings', 'No hazardous substance or waste', 'No human effluent treatment waste', 'MES allowed', 'Why not', 'Dispatcher', 'Test', 'Soil moisture status (SouthMaps)', 'Project', 'Customer', 'Emailed to'];
 const PROJECT = 'SPM - MES Spreading as Permitted Activity', CUSTOMER = 'Gladvale Farms', O_MAIL = 16;
 const CODE = {'Hamilton Block': 'HB', 'Kincaid Block': 'KB', 'Preston Block': 'PB', 'Ritchies Block': 'RB'};
 const SPREAD_Q = ['No visible remains: solid animal waste or vegetative material containing animal excrement', 'No visible remains: vegetative material', '200 m from dwellings and places of assembly', '100 m from bores and water abstraction points', '20 m from the property boundary', '20 m from natural surface water courses', '20 m from artificial water courses', '20 m from wetlands', 'Application rate 3.5 mm or less', 'No uncontrolled spills'];
@@ -475,30 +491,31 @@ function blocked_(t, st) {   // what the register can check by itself
 }
 function nice_(d) { return Utilities.formatDate(new Date(d + 'T12:00:00'), TZ, 'EEE d MMM'); }
 
-const NO_ = /^no\b/i;
+const STATUS = ['No Irrigation', 'Pulse', 'Low Rate', 'Safe for Irrigation'];   // the four answers on Eise's form
+function status4_(r) { const t = String(r || ''); return /^no\b/i.test(t) ? STATUS[0] : /pulse/i.test(t) ? STATUS[1] : /low/i.test(t) ? STATUS[2] : /safe/i.test(t) ? STATUS[3] : null; }
 function officeAsk_(st, env, typed, n) {
   const hb = env.hb || {}, lim = env.hbMax || 69, T = typed || {}, N = n || {}, L = cond_(st, {env: env}).lights.filter(x => x[0] === 'r' && /^(Application season|Working day)$/.test(x[1])).map(x => x[2]);
   const num = (live, k, lo, hi) => { if (live != null) return live; const v = T[k] === '' || T[k] == null ? NaN : Number(T[k]); return v >= lo && v <= hi ? v : null; };
-  const sm = num(hb.sm, 'sm', 0, 100), tc = num(hb.st, 'tc', -10, 40), rn = num(env.rain24, 'rain', 0, 300);
+  const sm = status4_(hb.rating) || (STATUS.indexOf(T.sm) >= 0 ? T.sm : null), tc = num(hb.st, 'tc', -10, 40), rn = num(env.winton, 'rain', 0, 300), wet = hb.sm != null && hb.sm > lim, at = hb.at ? ', read ' + hb.at : '';
   return [
-    {k: 'sm', t: 'Soil moisture level at Heddon Bush allows MES', rule: 'No Irrigation means MES is not allowed. Pulse, Low Rate and Safe for Irrigation are allowed.', v: sm, val: sm == null ? '' : (hb.rating ? hb.rating + ', ' : '') + sm + '% water-filled pores', ok: sm == null ? null : sm <= lim && !NO_.test(hb.rating || ''), live: hb.sm != null},
-    {k: 'tc', t: 'Soil temperature at Heddon Bush is above 7\u00b0C', rule: 'Below 7\u00b0C means MES is not allowed.', v: tc, val: tc == null ? '' : tc + '\u00b0C', ok: tc == null ? null : tc > 7, live: hb.st != null},
-    {k: 'rain', t: 'Rain forecast for the next 24 hours is less than 20 mm', rule: 'More than 20 mm means MES is not allowed. This is the farm forecast.', v: rn, val: rn == null ? '' : rn + ' mm', ok: rn == null ? null : rn < 20, live: env.rain24 != null},
+    {k: 'sm', t: 'Soil moisture level (Heddon Bush)', auto: true, live: !!status4_(hb.rating), pick: STATUS, v: sm, show: sm, src: 'Environment Southland' + at + (hb.sm != null ? ', ' + hb.sm + '% water-filled pores' : ''), rule: wet ? 'Above ' + lim + '% water-filled pores is too wet.' : 'No Irrigation means MES is not allowed.', ok: sm == null ? null : sm !== STATUS[0] && !wet},
+    {k: 'tc', t: 'Soil temperature (Heddon Bush)', auto: true, live: hb.st != null, unit: '\u00b0C', v: tc, show: tc == null ? null : tc + '\u00b0C', src: 'Environment Southland' + at, rule: 'Below 7\u00b0C means MES is not allowed.', ok: tc == null ? null : tc > 7},
+    {k: 'rain', t: 'Forecast 24-hour rainfall (Winton)', auto: true, live: env.winton != null, unit: 'mm', v: rn, show: rn == null ? null : rn + ' mm', src: 'Weather Underground, Winton', rule: 'More than 20 mm means MES is not allowed.', ok: rn == null ? null : rn < 20},
     {k: 'haz', t: 'MES does not contain any hazardous substance or hazardous waste'},
     {k: 'human', t: 'MES does not include any waste from a human effluent treatment process'},
-    {k: 'day', t: 'Today is inside the MES season (1 October to 31 March) and is a working day', add: true, val: L.join(', ') || nice_(now_('yyyy-MM-dd')), ok: !L.length}
+    {k: 'day', t: 'In the MES season (1 October to 31 March) and a working day', auto: true, add: true, src: L.join(', ') || nice_(now_('yyyy-MM-dd')), ok: !L.length}
   ].map(q => ans_(q, N[q.k]));
 }
-function ans_(q, a) { q.lock = q.ok === false; q.a = q.lock || a === 'No' ? 'No' : 'Yes'; return q; }
-function whyNo_(Q) { return Q.filter(q => q.a === 'No').map(q => 'Not confirmed: ' + q.t + (q.lock && q.val ? ' (' + q.val + ')' : '')); }
+function ans_(q, a) { q.a = q.auto ? (q.ok === false ? 'No' : 'Yes') : a === 'No' ? 'No' : 'Yes'; return q; }
+function whyNo_(Q) { return Q.filter(q => q.a === 'No').map(q => q.auto ? q.t + ': ' + (q.show || q.src) : 'Not confirmed: ' + q.t); }
 const REM = 'No visible remains in the paddock from previous applications of ';
 const SPREAD_ASK = [['q0', REM + 'solid animal waste or vegetative material containing animal excrement'], ['q1', REM + 'vegetative material'], ['q2', 'No MES applied within 200 m of any dwelling or place of assembly'], ['q3', 'No MES applied within 100 m of any bore or water abstraction point'],
   ['q4', 'No MES applied within 20 m of the property boundary'], ['q5', 'No MES applied within 20 m of any natural surface water course'], ['q6', 'No MES applied within 20 m of any artificial water course'], ['q7', 'No MES applied within 20 m of any wetland'],
   ['max', 'No more than 2 applications on this paddock this season'], ['q8', 'Application rate is 3.5 mm or less'], ['q9', 'No uncontrolled spills'], ['gap', 'At least two months since the last MES on this paddock', 1], ['office', 'The dispatcher\'s form is done today and says MES is allowed', 1]];
 function spreadAsk_(st, t, off, n) {   // t = the paddock, or null before one is picked
   const N = n || {}, b = t && t.last && days_(t.last, now_('yyyy-MM-dd')) < st.gap ? nice_(Utilities.formatDate(new Date(new Date(t.last + 'T12:00:00').getTime() + st.gap * 864e5), TZ, 'yyyy-MM-dd')) : '';
-  const auto = {max: t && {val: 'Application ' + t.no + ' of ' + st.max, ok: t.no <= st.max}, gap: t && {val: t.last ? 'Last MES ' + nice_(t.last) + (b ? ', not until ' + b : '') : 'None this season', ok: !b}, office: {val: !off ? 'Not done yet today' : 'Submitted at ' + off.at + (off.allowed ? ', MES allowed' : ', no MES today'), ok: !!off && off.allowed}};
-  return SPREAD_ASK.map(x => { const q = {k: x[0], t: x[1]}, u = auto[x[0]]; if (x[2]) q.add = true; if (u) { q.val = u.val; q.ok = u.ok; } return ans_(q, N[x[0]]); });
+  const auto = {max: {src: t ? 'Application ' + t.no + ' of ' + st.max : 'Shows once you pick the paddock', ok: t ? t.no <= st.max : null}, gap: {src: !t ? 'Shows once you pick the paddock' : t.last ? 'Last MES ' + nice_(t.last) + (b ? ', not until ' + b : '') : 'None this season', ok: t ? !b : null}, office: {src: !off ? 'Not done yet today' : 'Submitted at ' + off.at + (off.allowed ? ', MES allowed' : ', no MES today'), ok: !!off && off.allowed}};
+  return SPREAD_ASK.map(x => { const q = {k: x[0], t: x[1]}, u = auto[x[0]]; if (x[2]) q.add = true; if (u) { q.auto = true; q.src = u.src; q.ok = u.ok; } return ans_(q, N[x[0]]); });
 }
 const okAns_ = (n, keys) => n && typeof n === 'object' && keys.every(k => /^(Yes|No)$/.test(n[k]));
 
@@ -510,12 +527,12 @@ function forms_(st) {
 
 function officeForm_(b) {
   const st = settings_(), by = clean_(b.by), env = env_(), hb = env.hb || {};
-  if (!okAns_(b.n, ['sm', 'tc', 'rain', 'haz', 'human', 'day'])) return {ok: false, error: 'The form has changed, so refresh the page and submit it again'};
+  if (!okAns_(b.n, ['haz', 'human'])) return {ok: false, error: 'The form has changed, so refresh the page and submit it again'};
   if (!by) return {ok: false, error: 'Enter your name'};
-  const Q = officeAsk_(st, env, b.typed, b.n), A = {}, miss = Q.filter(q => q.ok === null); Q.forEach(q => { A[q.k] = q; });
-  if (miss.length) return {ok: false, error: 'There is no live reading for this one, so type it in: ' + miss[0].t};
+  const Q = officeAsk_(st, env, b.typed, b.n), A = {}, miss = Q.filter(q => q.auto && q.ok === null); Q.forEach(q => { A[q.k] = q; });
+  if (miss.length) return {ok: false, error: 'There is no live reading for this one, so fill it in: ' + miss[0].t};
   const why = whyNo_(Q), man = Q.filter(q => q.live === false).map(q => q.t);
-  const S = formSheet_('Dispatcher forms', OFFICE_HEAD), row = [now_(), now_('yyyy-MM-dd'), A.sm.v, A.tc.v, A.rain.v, hb.at || '', man.length ? 'Typed in: ' + man.join(', ') : 'Live', A.haz.a, A.human.a, why.length ? 'No' : 'Yes', why.join('; '), by, FORMS_TEST ? 'Test' : '', hb.rating || '', PROJECT, CUSTOMER, ''], at = S.getLastRow() + 1;
+  const S = formSheet_('Dispatcher forms', OFFICE_HEAD), row = [now_(), now_('yyyy-MM-dd'), hb.sm == null ? '' : hb.sm, A.tc.v, A.rain.v, hb.at || '', man.length ? 'Typed in: ' + man.join(', ') : 'Live', A.haz.a, A.human.a, why.length ? 'No' : 'Yes', why.join('; '), by, FORMS_TEST ? 'Test' : '', A.sm.v, PROJECT, CUSTOMER, ''], at = S.getLastRow() + 1;
   S.getRange(at, 1, 1, row.length).setNumberFormat('@').setValues([row.map(String)]);
   const mail = formMail_(st, officeEmail_(Q, {date: nice_(row[1]), at: row[0].slice(11), by: by, allowed: !why.length, typed: man.length}));
   if (mail.sentTo) S.getRange(at, O_MAIL + 1).setValue(mail.sentTo);
@@ -526,7 +543,7 @@ function spreadForm_(b) {
   const st = settings_(), S = formSheet_('Spreader forms', SPREAD_HEAD), today = now_('yyyy-MM-dd');
   if (b.action === 'spreadCheck') {
     const by = clean_(b.by), t = todo_(st).filter(x => x.id === String(b.id || ''))[0];
-    if (!okAns_(b.n, SPREAD_ASK.map(x => x[0]))) return {ok: false, error: 'The form has changed, so refresh the page and submit it again'};
+    if (!okAns_(b.n, SPREAD_Q.map((q, i) => 'q' + i))) return {ok: false, error: 'The form has changed, so refresh the page and submit it again'};
     if (!t) return {ok: false, error: 'That paddock is no longer on the to-do list, so refresh the page'};
     if (!by) return {ok: false, error: 'Enter your name'};
     if (t.open) return {ok: false, error: 'The form for this paddock is already done. Enter the litres instead'};
@@ -570,7 +587,7 @@ function formMail_(st, E) {
 }
 function mailBox_(head, ok, title, info, Q, foot) {   // info = the lines above the questions, Q = the questions as on the page
   const esc = t => String(t == null ? '' : t).replace(/&/g, '&amp;').replace(/</g, '&lt;'), td = 'padding:8px 10px;border-bottom:1px solid #e5e7eb;vertical-align:top', L = q => q.filter(x => !x.add), X = q => q.filter(x => x.add);
-  const line = (q, i) => '<tr><td style="' + td + ';width:24px;color:#6b7280">' + (i + 1) + '</td><td style="' + td + '">' + esc(q.t) + (q.val ? '<br><span style="color:#6b7280">' + esc(q.val) + '</span>' : '') + '</td><td style="' + td + ';width:44px;text-align:right;font-weight:bold;color:' + (q.a === 'No' ? '#c62828' : '#2e7d32') + '">' + q.a + '</td></tr>';
+  const line = (q, i) => '<tr><td style="' + td + ';width:24px;color:#6b7280">' + (i + 1) + '</td><td style="' + td + '">' + esc(q.t) + (q.src ? '<br><span style="color:#6b7280">Automatic: ' + esc(q.live === false ? 'no live reading, filled in by the dispatcher' : q.src) + '</span>' : '') + '</td><td style="' + td + ';width:80px;text-align:right;font-weight:bold;color:' + (q.a === 'No' ? '#c62828' : '#2e7d32') + '">' + esc(q.show || q.a) + '</td></tr>';
   return '<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2328;max-width:680px">' + (FORMS_TEST ? '<p style="background:#fff8e1;padding:8px 12px;border-radius:6px">This is a test. No MES has been applied.</p>' : '') +
     '<h2 style="font-size:19px;margin:0 0 10px">' + esc(head) + '</h2><div style="padding:12px 16px;border-radius:8px;color:#fff;background:' + (ok ? '#2e7d32' : '#c62828') + '"><b style="font-size:17px">' + esc(title) + '</b></div>' +
     '<table style="border-collapse:collapse;width:100%;margin-top:10px">' + [['Project', PROJECT], ['Customer', CUSTOMER]].concat(info).map(r => '<tr><td style="' + td + ';width:170px">' + esc(r[0]) + '</td><td style="' + td + '"><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>' +
@@ -579,7 +596,7 @@ function mailBox_(head, ok, title, info, Q, foot) {   // info = the lines above 
 }
 function officeEmail_(Q, o) {
   return {subject: 'MES office form, ' + o.date + ': ' + (o.allowed ? 'MES allowed' : 'no MES today'),
-    html: mailBox_('MES applications: office form', o.allowed, 'MES applications allowed today: ' + (o.allowed ? 'Yes' : 'No'), [['Date', o.date + ', ' + o.at], ['Dispatcher', o.by]], Q, o.typed ? 'There was no live reading for ' + o.typed + ' of these, so the dispatcher typed it in.' : '')};
+    html: mailBox_('MES applications: office form', o.allowed, 'MES applications allowed today: ' + (o.allowed ? 'Yes' : 'No'), [['Date', o.date + ', ' + o.at], ['Dispatcher', o.by]], Q, o.typed ? 'There was no live reading for ' + o.typed + ' of these, so the dispatcher filled it in.' : '')};
 }
 function spreadEmail_(Q, o) {
   return {subject: 'MES spreader form, ' + (/^\d/.test(o.pad) ? 'paddock ' + o.pad : 'practice paddock') + ', ' + o.block + ': ' + (o.ok ? 'OK to apply' : 'do not apply MES'),
