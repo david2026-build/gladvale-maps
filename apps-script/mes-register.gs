@@ -12,7 +12,8 @@
  *
  * Sheet tabs it uses: Selections (one row per paddock selection), Cancelled (made the first time a paddock is unbooked), Settings (emails and rules), Grazing (optional
  * last-grazed / next-planned dates per paddock – GV4 pilot from the grazing board), Paddock areas and Loads progress
- * (formulas – Selections columns L, M and P are ARRAYFORMULAs, so this script only writes A–K, O and Q).
+ * (formulas – Selections columns L, M, N and P are ARRAYFORMULAs, so this script only writes A–K, O and Q), Tabula loads (one row per
+ * Tabula job with the litres spread – the real loads. Filled by the separate "Tabula daily read" script; this one only reads it).
  *
  * Updating: paste the new version over the old one, then Deploy › Manage deployments › (pencil) › Version: New version
  * › Deploy. The web-app URL stays the same.
@@ -68,6 +69,21 @@ function rows_() {
     return o;
   });
 }
+// The first empty row under the bookings. getLastRow() is no use here: the column formulas run to the bottom of the sheet.
+function nextRow_(S, need) {
+  const b = S.getRange(1, 2, S.getMaxRows(), 1).getValues(); let n = b.length; while (n > 1 && b[n - 1][0] === '') n--;
+  const over = n + (need || 1) - S.getMaxRows(); if (over > 0) S.insertRowsAfter(S.getMaxRows(), over + 50);
+  return n + 1;
+}
+// Real loads: this season's litres by month from the Tabula loads tab (Tabula job | Date MES went on | Paddock | Litres | …)
+function tabula_(season) {
+  const s = sh_('Tabula loads'); if (!s) return null;
+  const o = {jobs: 0, litres: 0, last: '', months: {}, unmatched: 0}, seen = {};
+  s.getDataRange().getValues().slice(1).forEach(r => { const id = String(r[0] || '').trim(), d = ymd_(r[1]), l = +r[3] || 0; if (!id || seen[id] || !isYmd_(d) || season_(d) !== season) return; seen[id] = 1;
+    if (l > 0) o.jobs++; o.litres += l; o.months[d.slice(0, 7)] = (o.months[d.slice(0, 7)] || 0) + l; if (d > o.last) o.last = d; if (l > 0 && !r[5]) o.unmatched++; });
+  sh_('Settings').getDataRange().getValues().forEach(r => { if (String(r[0]).trim() === 'Tabula emails last read') o.readAt = r[1] instanceof Date ? Utilities.formatDate(r[1], TZ, 'yyyy-MM-dd HH:mm') : String(r[1]); });
+  return o;
+}
 // The clock runs from the day MES went on where that is recorded, otherwise from the booked date
 function lastOn_(rs) { return rs.map(r => r.on || r.date).sort().pop(); }
 function tooSoon_(pad, last, st) { const n = st.gap + st.tol; return 'Paddock ' + pad + ' last had MES on ' + last + ' – it needs ' + st.gap + ' days (+' + st.tol + ' days tolerance, ' + n + ' in total), so it is next ready on ' + Utilities.formatDate(new Date(new Date(last + 'T12:00:00').getTime() + n * 864e5), TZ, 'EEE d MMM yyyy'); }
@@ -88,7 +104,7 @@ function doGet(e) {
     if (e && e.parameter && e.parameter.action === 'status') return out_(status_(st));
     if (e && e.parameter && e.parameter.action === 'env') return out_({ok: true, env: env_()});
     return out_({ok: true, rows: rows_().map(r => { const o = {id: r.id, date: r.date, block: r.block, pad: r.pad, by: r.by, comment: r.comment}; if (r.loads != null) o.loads = r.loads; if (r.on) o.on = r.on; return o; }),
-      grazing: grazing_(),
+      grazing: grazing_(), tabula: tabula_(season_(Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'))),
       settings: {contractor: st.contractor, max: st.max, gap: st.gap, tol: st.tol, soon: st.soon, window: st.window, depth: st.depth, loadL: st.loadL, target: st.target, appFrom: st.appFrom, appTo: st.appTo, maxDepth: st.maxDepth}});
   } catch (err) { return out_({ok: false, error: String(err)}); }
 }
@@ -115,7 +131,7 @@ function doPost(e) {
     if (last && days_(last, date) < st.gap + st.tol) return out_({ok: false, error: tooSoon_(pad, last, st)});
     const id = 'MES' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss') + Math.floor(Math.random() * 90 + 10);
     const no = same.length + 1;
-    const S = sh_('Selections'), row = S.getLastRow() + 1;
+    const S = sh_('Selections'), row = nextRow_(S);
     S.getRange(row, 1, 1, 11).setValues([[season, "'" + date, FARM[blockName], blockName, pad, no, by, comment, String(b.source || 'Dashboard'), id,
       "'" + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm')]]);
     if (checks) S.getRange(row, 15).setValue(checks);
@@ -180,7 +196,7 @@ function cancel_(b) {
   const at = S.getRange(k + 1, 11).getDisplayValue();   // as shown on the sheet (its own time zone isn't NZ)
   C.getRange(C.getLastRow() + 1, 1, 1, CANCEL_HEAD.length).setValues([[r[0], "'" + date, r[2], r[3], r[4], r[5], r[6], txt(r[7]), r[8], id, "'" + at, r[14], "'" + Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), txt(by), txt(why)]]);
   SpreadsheetApp.flush();
-  if (k === 1) { S.getRange(2, 1, 1, 11).clearContent(); S.getRange(2, 15).clearContent(); }   // row 2 holds the column formulas (L, M, P) – empty it instead of deleting it
+  if (k === 1) { S.getRange(2, 1, 1, 11).clearContent(); S.getRange(2, 15).clearContent(); }   // row 2 holds the column formulas (L, M, N, P) – empty it instead of deleting it
   else S.deleteRow(k + 1);
   // renumber what is left on that paddock this season (1st, 2nd)
   S.getDataRange().getValues().map((x, i) => ({x: x, row: i + 1})).filter(o => o.row > 1 && o.x[1] && o.x[3] === r[3] && +o.x[4] === +r[4] && season_(ymd_(o.x[1])) === season)
@@ -286,7 +302,7 @@ function booking_(b) {
     rows.push({bn: bn, pad: pad, no: same.length + 1, ha: +it.ha || 0});
   }
   const S = sh_('Selections'), stamp = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), bid = 'MES' + Utilities.formatDate(new Date(), TZ, 'yyMMddHHmmss');
-  let row = S.getLastRow() + 1;
+  let row = nextRow_(S, rows.length);
   rows.forEach((r, i) => {
     const com = (rows.length > 1 ? '#' + (i + 1) + ' of ' + rows.length + ' in booking ' + bid + '. ' : '') + comment;
     S.getRange(row, 1, 1, 11).setValues([[season, "'" + date, FARM[r.bn], r.bn, r.pad, r.no, by, com, String(b.source || 'Dashboard'), bid + '-' + (i + 1), "'" + stamp]]);
@@ -319,8 +335,8 @@ function bookingEmail_(o) {
   const mon = k => ['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'][+k.slice(5, 7) - 1] + ' ' + k.slice(0, 4), PT = P.total, pct = Math.min(100, PT.loads / st.target * 100);
   const kpi = (l, v, sub) => '<td style="padding:8px 10px;background:#fff;border-radius:6px;width:50%;vertical-align:top"><div style="font-size:12px;color:#6b7280">' + l + '</div><div style="font-size:20px;font-weight:700">' + v + '</div><div style="font-size:12px;color:#6b7280">' + sub + '</div></td>';
   const sd = new Date(P.season.slice(0, 4) + '-' + (st.appFrom || '10-01') + 'T12:00:00'), wk = Math.max(0, (Date.now() - sd) / 6048e5), avg = wk >= 1 ? PT.loads / wk : null;
-  const progH = h2('Loads carted this season (estimated)') +
-    '<p style="font-size:13px;color:#4b5563;margin:0 0 8px">' + esc(P.season) + ' season · target ' + st.target + ' loads (' + ML(st.target) + ' million litres) by ' + esc(P.endNice || P.end) + ' · ' + st.loadL.toLocaleString('en-NZ') + ' L per load at ' + st.depth + ' mm. <b>Includes this booking</b>; estimate from paddock areas selected.</p>' +
+  const progH = h2('Loads carted this season') +
+    '<p style="font-size:13px;color:#4b5563;margin:0 0 8px">' + esc(P.season) + ' season · target ' + st.target + ' loads (' + ML(st.target) + ' million litres) by ' + esc(P.endNice || P.end) + ' · ' + st.loadL.toLocaleString('en-NZ') + ' L per load. Counted from the litres on the Tabula job records' + (P.tabula && P.tabula.last ? ', up to ' + P.tabula.last.split('-').reverse().join('/') : '') + '. This booking is added once it is spread.</p>' +
     '<div style="height:12px;background:#e5e7eb;border-radius:6px;overflow:hidden"><div style="height:12px;width:' + pct.toFixed(1) + '%;background:#2e7d32"></div></div>' +
     '<table style="width:100%;border-collapse:separate;border-spacing:8px 0;margin:10px -8px 0"><tr>' +
     '<td style="width:50%;vertical-align:top;background:#f6f4f1;border-radius:8px;padding:8px"><div style="font-size:11px;font-weight:700;color:#9E0F2A;text-transform:uppercase;margin:0 0 6px">So far this season</div><table style="width:100%;border-collapse:separate;border-spacing:4px"><tr>' + kpi('Carted so far', Math.round(PT.loads) + ' loads', ML(PT.loads) + ' million litres · ' + PT.pads + ' paddocks · ' + PT.ha + ' ha') + kpi('Averaged so far', avg != null ? Math.round(avg) + ' loads' : '–', avg != null ? 'a week since 1 Oct (' + r1(wk) + ' wks)' : 'Season not started') + '</tr></table></td>' +
@@ -347,15 +363,15 @@ function bookingEmail_(o) {
 
 // ?action=status – for the MES Application Info web page: today's conditions and the season's loads progress (no names or comments)
 function status_(st) {
-  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), S = season_(today), lm3 = st.loadL / 1000;
-  const rows = rows_().filter(r => season_(r.date) === S), M = {};
-  let pads = 0, ha = 0, loads = 0;
-  rows.forEach(r => { const k = r.date.slice(0, 7), h = r.ha || 0, l = r.counted != null ? r.counted : h * st.depth * 10 / lm3;
-    M[k] = M[k] || {pads: 0, ha: 0, loads: 0}; M[k].pads++; M[k].ha += h; M[k].loads += l; pads++; ha += h; loads += l; });
+  const today = Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'), S = season_(today);
+  const rows = rows_().filter(r => season_(r.date) === S), M = {}, T = tabula_(S), mk = k => M[k] = M[k] || {pads: 0, ha: 0, loads: 0};
+  let pads = 0, ha = 0, loads = 0;   // real loads: only paddocks Tabula shows MES on, in the month it went on
+  rows.filter(r => r.loads > 0).forEach(r => { const m = mk((r.on || r.date).slice(0, 7)), h = r.ha || 0; m.pads++; m.ha += h; pads++; ha += h; if (!T) { m.loads += r.loads; loads += r.loads; } });
+  if (T) Object.keys(T.months).forEach(k => { const l = T.months[k] / st.loadL; mk(k).loads += l; loads += l; });
   const y0 = +S.slice(0, 4), end = (st.appTo < st.appFrom ? y0 + 1 : y0) + '-' + st.appTo, start = y0 + '-' + st.appFrom;
   const from = today < start ? start : today, daysLeft = Math.max(0, days_(from, end) + 1), weeks = daysLeft / 7, left = Math.max(0, st.target - loads);
   const env = env_();
-  return {ok: true, asAt: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), season: S, end: end,
+  return {ok: true, asAt: Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd HH:mm'), season: S, end: end, actual: true, tabula: T && {jobs: T.jobs, last: T.last, readAt: T.readAt || ''},
     settings: {depth: st.depth, loadL: st.loadL, target: st.target, appFrom: st.appFrom, appTo: st.appTo, max: st.max, gap: st.gap, tol: st.tol, window: st.window},
     months: Object.keys(M).sort().map(k => ({month: k, pads: M[k].pads, ha: Math.round(M[k].ha * 10) / 10, loads: Math.round(M[k].loads * 10) / 10})),
     total: {pads: pads, ha: Math.round(ha * 10) / 10, loads: Math.round(loads * 10) / 10}, left: Math.round(left * 10) / 10,
