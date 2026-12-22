@@ -521,9 +521,30 @@ const okAns_ = (n, keys) => n && typeof n === 'object' && keys.every(k => /^(Yes
 
 function forms_(st) {
   const env = env_(), off = officeToday_();
-  return {ok: true, test: FORMS_TEST, env: env, office: off, officeAsk: officeAsk_(st, env), spreadAsk: spreadAsk_(st, null, off), loadL: st.loadL, depth: st.depth, project: PROJECT, customer: CUSTOMER,
-    todo: todo_(st).map(t => { t.blocked = blocked_(t, st); t.code = CODE[t.blockName] || t.blockName; t.ask = spreadAsk_(st, t, off); return t; })};
+  // This answer is open to anyone with the public forms page: no names, emails, comments or booking ids in it
+  return {ok: true, test: FORMS_TEST, env: {hb: env.hb, winton: env.winton}, office: off && {allowed: off.allowed, at: off.at}, officeAsk: officeAsk_(st, env), spreadAsk: spreadAsk_(st, null, off), loadL: st.loadL, depth: st.depth, project: PROJECT, customer: CUSTOMER,
+    todo: todo_(st).map(t => { t.blocked = blocked_(t, st); t.code = CODE[t.blockName] || t.blockName; t.ask = spreadAsk_(st, t, off); t.id = pub_(t.id); return t; })};
 }
+
+// The forms page gets a scrambled id for each booking, so it can't be used to unbook or change one
+function pub_(id) {
+  if (id === 'TEST') return id;
+  const P = PropertiesService.getScriptProperties(); let k = P.getProperty('formsKey'); if (!k) { k = Utilities.getUuid(); P.setProperty('formsKey', k); }
+  return Utilities.computeDigest(Utilities.DigestAlgorithm.SHA_256, k + '|' + id).slice(0, 9).map(x => ((x + 256) % 256).toString(16).padStart(2, '0')).join('');
+}
+// The forms page is public, so count what comes in: most forms in ten minutes, in a day, and emails in a day
+const LIMIT = {ten: 20, day: 120, mail: 60};
+function room_() {
+  const P = PropertiesService.getScriptProperties(), day = now_('yyyy-MM-dd'), ten = Math.floor(Date.now() / 6e5); let c = {}; try { c = JSON.parse(P.getProperty('formsCount') || '{}'); } catch (err) {}
+  if (c.day !== day) c = {day: day, n: 0, mail: 0}; if (c.ten !== ten) { c.ten = ten; c.t = 0; }
+  if (c.n >= LIMIT.day || c.t >= LIMIT.ten) return false;
+  c.n++; c.t++; P.setProperty('formsCount', JSON.stringify(c)); return true;
+}
+function mailRoom_() {
+  const P = PropertiesService.getScriptProperties(); let c = {}; try { c = JSON.parse(P.getProperty('formsCount') || '{}'); } catch (err) {}
+  if ((c.mail || 0) >= LIMIT.mail) return false; c.mail = (c.mail || 0) + 1; P.setProperty('formsCount', JSON.stringify(c)); return true;
+}
+const FULL = {ok: false, error: 'Too many forms have come in just now. Wait ten minutes and try again, or call the farmer.'};
 
 function officeForm_(b) {
   const st = settings_(), by = clean_(b.by), env = env_(), hb = env.hb || {};
@@ -531,34 +552,37 @@ function officeForm_(b) {
   if (!by) return {ok: false, error: 'Enter your name'};
   const Q = officeAsk_(st, env, b.typed, b.n), A = {}, miss = Q.filter(q => q.auto && q.ok === null); Q.forEach(q => { A[q.k] = q; });
   if (miss.length) return {ok: false, error: 'There is no live reading for this one, so fill it in: ' + miss[0].t};
+  if (!room_()) return FULL;
   const why = whyNo_(Q), man = Q.filter(q => q.live === false).map(q => q.t);
   const S = formSheet_('Dispatcher forms', OFFICE_HEAD), row = [now_(), now_('yyyy-MM-dd'), hb.sm == null ? '' : hb.sm, A.tc.v, A.rain.v, hb.at || '', man.length ? 'Typed in: ' + man.join(', ') : 'Live', A.haz.a, A.human.a, why.length ? 'No' : 'Yes', why.join('; '), by, FORMS_TEST ? 'Test' : '', A.sm.v, PROJECT, CUSTOMER, ''], at = S.getLastRow() + 1;
   S.getRange(at, 1, 1, row.length).setNumberFormat('@').setValues([row.map(String)]);
   const mail = formMail_(st, officeEmail_(Q, {date: nice_(row[1]), at: row[0].slice(11), by: by, allowed: !why.length, typed: man.length}));
   if (mail.sentTo) S.getRange(at, O_MAIL + 1).setValue(mail.sentTo);
-  return {ok: true, allowed: !why.length, why: why, at: row[0], sentTo: mail.sentTo, mailError: mail.error};
+  return {ok: true, allowed: !why.length, why: why, at: row[0], mailed: !!mail.sentTo, mailError: mail.error ? 'Email not sent' : ''};
 }
 
 function spreadForm_(b) {
   const st = settings_(), S = formSheet_('Spreader forms', SPREAD_HEAD), today = now_('yyyy-MM-dd');
   if (b.action === 'spreadCheck') {
-    const by = clean_(b.by), t = todo_(st).filter(x => x.id === String(b.id || ''))[0];
+    const by = clean_(b.by), t = todo_(st).filter(x => pub_(x.id) === String(b.id || ''))[0];
     if (!okAns_(b.n, SPREAD_Q.map((q, i) => 'q' + i).concat('depth'))) return {ok: false, error: 'The form has changed, so refresh the page and submit it again'};
     if (!t) return {ok: false, error: 'That paddock is no longer on the to-do list, so refresh the page'};
     if (!by) return {ok: false, error: 'Enter your name'};
     if (t.open) return {ok: false, error: 'The form for this paddock is already done. Enter the litres instead'};
+    if (!room_()) return FULL;
     const Q = spreadAsk_(st, t, officeToday_(), b.n), A = {}, why = whyNo_(Q); Q.forEach(q => { A[q.k] = q.a; });
     const id = 'F' + now_('yyMMddHHmmss') + Math.floor(Math.random() * 90 + 10), code = CODE[t.blockName] || t.blockName;
     const row = [id, now_(), today, t.blockName, t.pad, t.id, t.no, t.last].concat(SPREAD_Q.map((q, i) => A['q' + i]), [A.max, A.gap, why.length ? 'No' : 'Yes', why.join('; '), by, '', '', '', '', FORMS_TEST ? 'Test' : '', code, t.ha || '', '', PROJECT, CUSTOMER, '', A.office, A.depth]), at = S.getLastRow() + 1;
     S.getRange(at, 1, 1, row.length).setNumberFormat('@').setValues([row.map(String)]);
     const mail = formMail_(st, spreadEmail_(Q, {date: nice_(today), at: now_('HH:mm'), farm: t.blockName + ' (' + code + ')', block: t.blockName, pad: t.id === 'TEST' ? 'Practice paddock' : t.pad, by: by, ok: !why.length}));
     if (mail.sentTo) S.getRange(at, S_MAIL + 1).setValue(mail.sentTo);
-    return {ok: true, clear: !why.length, why: why, form: id, sentTo: mail.sentTo, mailError: mail.error};
+    return {ok: true, clear: !why.length, why: why, form: id, mailed: !!mail.sentTo, mailError: mail.error ? 'Email not sent' : ''};
   }
   const v = S.getDataRange().getDisplayValues(), k = v.findIndex((r, i) => i > 0 && r[0] === String(b.form || '')), lit = Math.round(Number(b.litres));
   if (k < 0 || v[k][S_OK] !== 'Yes') return {ok: false, error: 'Do the checks for this paddock first'};
   if (v[k][S_LIT + 1] === 'Yes') return {ok: false, error: 'This paddock is already finished'};
   if (!(lit > 0 && lit <= 400000)) return {ok: false, error: 'Enter the litres spread'};
+  if (!room_()) return FULL;
   const sum = (+v[k][S_LIT] || 0) + lit, fin = b.finished === true;
   S.getRange(k + 1, S_LIT + 1, 1, 4).setNumberFormat('@').setValues([[String(sum), fin ? 'Yes' : 'No', [v[k][S_LIT + 2], clean_(b.report, 500)].filter(Boolean).join('; '), now_()]]);
   const ha = +v[k][S_RATE - 1] || 0, rate = ha ? Math.round(sum / ha / 1000) / 10 : null; if (rate != null) S.getRange(k + 1, S_RATE + 1).setNumberFormat('@').setValue(String(rate));
@@ -571,7 +595,7 @@ function spreadForm_(b) {
     const X = sh_('Selections'), sv = X.getDataRange().getValues(), i = sv.findIndex((r, q) => q > 0 && String(r[9]) === v[k][5]);
     if (i > 0) X.getRange(i + 1, SPREAD_COL).setValue("'" + today).setNote('From the spreader form, ' + now_());
   }
-  return {ok: true, litres: sum, loads: Math.round(sum / st.loadL * 10) / 10, finished: fin, rate: rate, over: rate != null && rate > st.depth, sentTo: mail.sentTo, mailError: mail.error};
+  return {ok: true, litres: sum, loads: Math.round(sum / st.loadL * 10) / 10, finished: fin, rate: rate, over: rate != null && rate > st.depth, mailed: !!mail.sentTo, mailError: mail.error ? 'Email not sent' : ''};
 }
 
 // Confirmation emails for the two forms. Who gets them: the "Form emails" switch on the Email people tab (GV1 > MES applications > Settings).
@@ -579,7 +603,7 @@ function spreadForm_(b) {
 function formMail_(st, E) {
   try {
     let P = (people_() || []).filter(p => p.forms); if (FORMS_TEST) P = P.filter(p => p.email.toLowerCase() === String(st.weekly).trim().toLowerCase());
-    if (!P.length) return {sentTo: ''};
+    if (!P.length || !mailRoom_()) return {sentTo: ''};
     const to = P.filter(p => p.to), T = to.length ? to : P.slice(0, 1), C = P.filter(p => T.indexOf(p) < 0);
     MailApp.sendEmail({to: T.map(p => p.email).join(','), cc: C.map(p => p.email).join(','), subject: (FORMS_TEST ? 'TEST: ' : '') + E.subject, htmlBody: E.html, name: 'Gladvale Farms'});
     return {sentTo: P.map(p => p.name || p.company).join(', ')};

@@ -1,14 +1,16 @@
 // Dispatcher and spreader driver forms for the MES Application Info page on gladvalefarms.co.nz (Eise Venter's forms and process guide, Rule 38).
-// Two tiles above the heading switch between the MES information and the forms (also opens on #forms). Saves to the MES Applications Register through
+// The forms have a public page of their own (PAGE, an element with class gvm and data-forms, out of the menu); the MES information stays on the members-only page (INFO),
+// and a tile on each leads to the other. Nothing private may go in this file or in the register's answer to action=forms. Saves to the MES Applications Register through
 // its web app (apps-script/mes-register.gs), which also sends the questions, so the page and the emails always show the same list. Every answer
 // starts at Yes; any No means stop. Loaded by mes-forms.js, which the website page points at. Entries stay tests until FORMS_TEST is off in the register.
 (function(){
   var URL_='https://script.google.com/macros/s/AKfycbx9o8kCjr3ok4Dnngb100NgP6lc5mNqajcLlSDHcCG1R7NWpLNXZMvYFyJ60g7AQStYkQ/exec';
+  var PAGE='/mes-daily-dispatch-forms.html', INFO='/mes-application-info.html', PUB=!!document.querySelector('.gvm[data-forms]'), MOVED=false;   // MOVED: the members page sends people to the forms page
   var CALL=window.GVMES_CALL||{};   // names and numbers stay on the members-only website page
   var SRC={sm:'https://southmaps.es.govt.nz/localmaps/viewer/?webmap=ec4089b160c44ab3a5fc741ff6c584d8', st:'https://envdata.es.govt.nz/?tab=graph&view=eyJkIjoic29pbC10ZW1wZXJhdHVyZS54bWwiLCJzIjoiQ2VudHJhbCBQbGFpbnMgQXF1aWZlciBhdCBIZWRkb24gQnVzaCIsIm0iOiJTb2lsIFRlbXBlcmF0dXJlICgxMCBjbSkiLCJpIjozNjV9', rain:'https://www.wunderground.com/weather/nz/winton'};
   var CSS=[
   '.gvm .mf-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:0 0 20px}',
-  '.gvm .mf-tile{display:block;text-align:left;width:100%;font:inherit;cursor:pointer;background:#fff;color:#1F2328;border:2px solid #D8D3CB;border-radius:12px;padding:18px 20px}',
+  '.gvm a.mf-tile{color:#1F2328;text-decoration:none}.gvm .mf-tile{display:block;text-align:left;width:100%;font:inherit;cursor:pointer;background:#fff;color:#1F2328;border:2px solid #D8D3CB;border-radius:12px;padding:18px 20px}',
   '.gvm .mf-tile b{display:block;font-size:20px;font-weight:800;color:#9E0F2A}.gvm .mf-tile span{display:block;font-size:14px;margin-top:4px}',
   '.gvm .mf-tile[aria-pressed=true]{background:#9E0F2A;border-color:#9E0F2A;color:#fff}.gvm .mf-tile[aria-pressed=true] b{color:#fff}',
   '.gvm .mf-tile:focus-visible,.gvm .mf-tab:focus-visible,.gvm .mf-b:focus-visible,.gvm .mf-b2:focus-visible,.gvm .mf-yn label:focus-within{outline:3px solid #1D5FA8;outline-offset:2px}',
@@ -36,7 +38,7 @@
   '.gvm .mf-out{border-radius:10px;padding:14px 18px;color:#fff;margin-top:18px;font-size:15px}.gvm .mf-out b{display:block;font-size:20px}.gvm .mf-out ul{margin:6px 0 0 18px;padding:0}.gvm .mf-out a{color:#fff!important;font-weight:800}',
   '.gvm .mf-pill{border-radius:20px;padding:4px 12px;font-size:13px;font-weight:700;background:#ECEDEF;color:#1F2328;white-space:nowrap}.gvm .mf-pill.a{background:#fff3e0;color:#8a5000}.gvm .mf-pill.g{background:#E3F0E5;color:#1B5E20}.gvm .mf-pill.r{background:#fdeaea;color:#b71c1c}',
   '.gvm .mf-how ol{margin:8px 0 0 20px;padding:0}.gvm .mf-how li{margin:0 0 8px;font-size:15px}'].join('\n');
-  var D=null, view=location.hash==='#forms'?'forms':'info', tab='office', pick='', err='', out={office:null,spread:null}, busy=false, F={}, names={office:[],spread:[]}, me={office:'',spread:''}, adding={};
+  var D=null, view=PUB||location.hash==='#forms'?'forms':'info', tab='office', pick='', err='', out={office:null,spread:null}, busy=false, F={}, names={office:[],spread:[]}, me={office:'',spread:''}, adding={};
   function blank(k){ F[k]={n:{},t:{}}; } blank('office'); blank('spread');
   // names stay on this phone or computer, never in the page or the register's public address
   try{ var sv=JSON.parse(localStorage.getItem('gvmes.names')||'{}'); ['office','spread'].forEach(function(k){ if(Array.isArray(sv[k])) names[k]=sv[k].slice(0,30); me[k]=names[k][0]||''; }); }catch(e){}
@@ -45,25 +47,29 @@
   function nice(d){ return d?new Date(d+'T12:00:00').toLocaleDateString('en-NZ',{weekday:'short',day:'numeric',month:'short'}):''; }
   function num(n){ return Number(n).toLocaleString('en-NZ'); }
   var css=document.createElement('style'); css.textContent=CSS; document.head.appendChild(css);
-  var root=document.querySelector('.gvm'), cond=document.getElementById('gvmCond'), rules=root&&root.querySelector('.rules'); if(!root||!cond) return;
+  var root=document.querySelector('.gvm'), cond=document.getElementById('gvmCond'), rules=root&&root.querySelector('.rules'); if(!root||(!cond&&!PUB)) return;
+  if(!PUB&&MOVED&&location.hash==='#forms'){ location.replace(PAGE); return; }
   var secs=[].slice.call(root.children), by=function(t){ return secs.filter(function(s){ var h=s.querySelector('h2'); return h&&h.textContent.trim().indexOf(t)===0; })[0]; }, pad=by('Which paddock next'), who=by('Who to call'), prog=document.getElementById('gvmProg');
+  if(!PUB){
   // MES information: OK to apply first, the four rules under the paddocks, real loads, GV1 and GV4 contacts
   if(rules&&pad){ rules.style.marginTop='14px'; pad.appendChild(rules); }
-  [].forEach.call(cond.querySelectorAll('.who3 h4'),function(h){ h.textContent=h.textContent.replace('WasteCo dispatcher','Dispatcher'); });
+  [].forEach.call(cond.querySelectorAll('.who3 h4'),function(h){ h.textContent=h.textContent.replace(/(WasteCo|Transporter) dispatcher/,'Dispatcher'); });
   [].forEach.call(cond.querySelectorAll('.who3 li'),function(l){ if(/^5 mm or less per application/.test(l.textContent)) l.textContent='3.5 mm or less per application, no more than 2 a season'; });
   if(prog){ var ph=prog.querySelector('h2'); if(ph) ph.textContent='Loads carted this season'; [].forEach.call(prog.querySelectorAll('li'),function(l){ if(/^Loads are worked out/.test(l.textContent)) l.textContent='Loads are the litres on the job records (Tabula loads tab on the register) divided by the load size.'; }); }
   if(who&&!/GV4/.test(who.textContent)){ var w=who.querySelector('.who'), c1=w&&w.children[0]; if(c1){ [['gv1','GV1'],['gv4','GV4']].forEach(function(x){ var P=CALL[x[0]]; if(!P) return; var n=c1.cloneNode(true), tw=document.createTreeWalker(n,4), t, a=n.querySelector('a');
       while(t=tw.nextNode()) t.nodeValue=t.nodeValue.replace('GV2',x[1]).replace((CALL.gv2||[])[0]||'~',P[0]).replace((CALL.gv2||[])[1]||'~',P[1]);
       if(a) a.setAttribute('href','tel:'+P[1].replace(/ /g,'')); if(x[0]==='gv1') w.insertBefore(n,c1); else w.appendChild(n); }); } }
+  }
   // the two tiles, above the heading: the drivers go straight to their form each day
   var hero=root.querySelector('.hero'), info=secs.filter(function(s){ return s!==hero&&s!==rules&&s.tagName!=='STYLE'&&s.tagName!=='SCRIPT'; });
-  var tiles=document.createElement('div'); tiles.className='mf-tiles'; hero.parentNode.insertBefore(tiles,hero);
+  var tiles=document.createElement('div'); tiles.className='mf-tiles'; root.insertBefore(tiles,hero||root.firstChild);
   var box=document.createElement('div'); box.id='gvmForms'; tiles.parentNode.insertBefore(box,tiles.nextSibling);
-  function show(){ hero.style.display=view==='info'?'':'none'; info.forEach(function(s){ s.style.display=view==='info'?'':'none'; }); box.style.display=view==='forms'?'':'none';
+  function show(){ if(hero) hero.style.display=view==='info'?'':'none'; info.forEach(function(s){ s.style.display=view==='info'?'':'none'; }); box.style.display=view==='forms'?'':'none';
     var o=D&&D.office, st=!D?'Dispatcher and spreader driver forms':o?(o.allowed?'Dispatcher form done today: MES allowed':'Dispatcher form done today: no MES'):'Dispatcher form not done yet today';
-    tiles.innerHTML='<button class="mf-tile" data-view="info" aria-pressed="'+(view==='info')+'"><b>MES information</b><span>Conditions, paddocks, loads, tests, maps and contacts</span></button><button class="mf-tile" data-view="forms" aria-pressed="'+(view==='forms')+'"><b>Daily dispatch forms</b><span>'+st+'</span></button>'; }
-  tiles.addEventListener('click',function(e){ var b=e.target.closest('[data-view]'); if(!b) return; view=b.dataset.view; try{ history.replaceState(null,'',location.pathname+location.search+(view==='forms'?'#forms':'')); }catch(z){} show(); tiles.querySelector('[data-view='+view+']').focus(); });
-  window.addEventListener('hashchange',function(){ var v=location.hash==='#forms'?'forms':'info'; if(v!==view){ view=v; show(); } });
+    function tile(v,href,t,sub){ var on=view===v; return href?'<a class="mf-tile" href="'+href+'"><b>'+t+'</b><span>'+sub+'</span></a>':'<button class="mf-tile" data-view="'+v+'" aria-pressed="'+on+'"><b>'+t+'</b><span>'+sub+'</span></button>'; }
+    tiles.innerHTML=tile('info',PUB?INFO:'','MES information',PUB?'Members only, needs the website login':'Conditions, paddocks, loads, tests, maps and contacts')+tile('forms',!PUB&&MOVED?PAGE:'','Daily dispatch forms',st); }
+  tiles.addEventListener('click',function(e){ var b=e.target.closest('[data-view]'); if(!b||PUB) return; view=b.dataset.view; try{ history.replaceState(null,'',location.pathname+location.search+(view==='forms'?'#forms':'')); }catch(z){} show(); tiles.querySelector('[data-view='+view+']').focus(); });
+  window.addEventListener('hashchange',function(){ if(PUB) return; var v=location.hash==='#forms'?'forms':'info'; if(v!==view){ view=v; show(); } });
 
   function yn(form,key,val){ return '<span class="mf-yn" role="group">'+['Yes','No'].map(function(o){ return '<label class="'+(val===o?(o==='Yes'?'y':'n'):'')+'"><input type="radio" name="'+form+key+'" data-f="'+form+'" data-k="'+key+'" value="'+o+'"'+(val===o?' checked':'')+'>'+o+'</label>'; }).join('')+'</span>'; }
   function pill(ok,t){ return '<span class="mf-pill '+(ok?'g':'r')+'">'+(t||(ok?'OK':'Not OK'))+'</span>'; }
@@ -73,7 +79,7 @@
     return '<div class="mf-row"><span><label for="'+(add?'mfName':'mfPick')+'">'+lab+'</label><small>'+(add?'Type it once. It stays in the list on this device.':'Remembered on this device')+'</small></span><span style="flex:0 1 340px">'+(add?'<input class="mf-in" id="mfName" autocomplete="off" data-lpignore="true" data-1p-ignore placeholder="First and last name" value="'+esc(me[f])+'">'+(L.length?'<button class="mf-lnk" data-go="nameBack">Back to the list</button>':'')
       :'<select class="mf-in" id="mfPick">'+L.map(function(n){ return '<option'+(n===me[f]?' selected':'')+'>'+esc(n)+'</option>'; }).join('')+'<option value="+">Add a new name…</option></select><button class="mf-lnk" data-go="nameDel">Remove this name</button>')+'</span></div>'; }
   function callHtml(b){ var c=CALL[b]; return '<div style="margin-top:8px">'+(c?'Call '+esc(c[0])+' on <a href="tel:'+c[1].replace(/ /g,'')+'">'+c[1]+'</a>':'Call the farmer')+' and the Horizon Transport office.</div>'; }
-  function mailed(o){ return o.sentTo?' Emailed to '+esc(o.sentTo)+'.':o.mailError?' It saved, but the email did not go.':''; }
+  function mailed(o){ return o.mailed?' It has been emailed to Gladvale Farms.':o.mailError?' It saved, but the email did not go.':''; }
   function head(extra){ return '<div class="mf-head"><span><b>Project:</b> '+esc(D.project)+'</span><span><b>Customer:</b> '+esc(D.customer)+'</span><span><b>Date:</b> '+new Date().toLocaleDateString('en-NZ',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'</span>'+(extra||'')+'</div>'; }
   var LINK={sm:[SRC.sm,'Check on SouthMaps'],tc:[SRC.st,'Check on Environment Southland'],rain:[SRC.rain,'Check Winton']};
   function typed(q){ var v=F.office.t[q.k]; if(v==null||v==='') return null; if(q.pick) return v!==q.pick[0]&&q.ok!==false; v=parseFloat(v); return isNaN(v)?null:q.k==='tc'?v>7:v<20; }
@@ -126,7 +132,7 @@
       +(tab==='office'?office():tab==='spread'?spread():how())
       +'<div class="mf-card"><h2>Booked and still to do</h2><p class="muted" style="margin:0 0 6px">Paddocks picked on the dashboard with no finished job yet.</p>'
       +(real.length?real.map(function(t){ return '<div class="mf-row"><span><b>'+t.pad+'</b> '+esc(t.blockName)+'<small>Booked for '+esc(nice(t.date))+(t.last?' · last MES '+esc(nice(t.last)):'')+'</small></span><span class="mf-pill '+(t.open?'g':t.blocked.length?'r':'a')+'">'+(t.open?'Form done, spreading':t.state==='progress'?'In progress'+(t.blocked.length?', too soon for more':''):t.blocked.length?'Not ready yet':'Ready to spread')+'</span></div>'; }).join(''):'<p>Nothing is waiting.</p>')+'</div>'; }
-  function load(){ return fetch(URL_+'?action=forms',{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(r){ if(!r.ok) throw new Error(r.error); D=r; if(D.env&&D.env.winton!=null) [].forEach.call(cond.querySelectorAll('p,small,span,div'),function(e){ if(!e.children.length||/^P|SMALL$/.test(e.tagName)) [].forEach.call(e.childNodes,function(n){ if(n.nodeType===3&&/24-hour forecast for the farm/.test(n.nodeValue)) n.nodeValue=n.nodeValue.replace('the 24-hour forecast for the farm','the next 24 hours at Winton, from Weather Underground'); }); }); }).catch(function(){ err='The forms could not load. Check your signal and refresh the page.'; }).then(draw); }
+  function load(){ return fetch(URL_+'?action=forms',{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(r){ if(!r.ok) throw new Error(r.error); D=r; if(cond&&D.env&&D.env.winton!=null) [].forEach.call(cond.querySelectorAll('p,small,span,div'),function(e){ if(!e.children.length||/^P|SMALL$/.test(e.tagName)) [].forEach.call(e.childNodes,function(n){ if(n.nodeType===3&&/24-hour forecast for the farm/.test(n.nodeValue)) n.nodeValue=n.nodeValue.replace('the 24-hour forecast for the farm','the next 24 hours at Winton, from Weather Underground'); }); }); }).catch(function(){ err='The forms could not load. Check your signal and refresh the page.'; }).then(draw); }
   function send(o,done){ if(busy) return; busy=true; err=''; draw(); fetch(URL_,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(o)}).then(function(r){ return r.json(); }).then(function(r){ busy=false; if(!r.ok){ err=r.error||'That did not save'; draw(); return; } done(r); return load().then(function(){ box.scrollIntoView({block:'start'}); }); }).catch(function(){ busy=false; err='That did not save. Check your signal and try again.'; draw(); }); }
   box.addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b||!D) return;
     if(b.dataset.tab){ tab=b.dataset.tab; err=''; draw(); box.querySelector('[data-tab='+tab+']').focus(); return; }
@@ -140,9 +146,9 @@
     if(g==='office'){ send({action:'officeForm',by:me.office,n:answers('office'),typed:F.office.t},function(r){ saved(); out.office=r; blank('office'); }); return; }
     var t=D.todo.filter(function(x){ return x.id===pick; })[0]; if(!t) return;
     if(g==='check'){ out.spread=null;
-      send({action:'spreadCheck',id:t.id,by:me.spread,n:answers('spread')},function(r){ saved(); blank('spread'); out.spread=r.clear?{ok:true,head:'Submitted. MES can be applied on this paddock.',text:'Come back here and enter the litres when you finish.',sentTo:r.sentTo,mailError:r.mailError}:{ok:false,head:'Submitted. Stop, do not apply MES on this paddock.',why:r.why,block:t.block,sentTo:r.sentTo,mailError:r.mailError}; }); }
+      send({action:'spreadCheck',id:t.id,by:me.spread,n:answers('spread')},function(r){ saved(); blank('spread'); out.spread=r.clear?{ok:true,head:'Submitted. MES can be applied on this paddock.',text:'Come back here and enter the litres when you finish.',mailed:r.mailed,mailError:r.mailError}:{ok:false,head:'Submitted. Stop, do not apply MES on this paddock.',why:r.why,block:t.block,mailed:r.mailed,mailError:r.mailError}; }); }
     if(g==='done'){ var lit=+String(F.spread.litres||'').replace(/[, ]/g,''); if(!(lit>0)){ err='Enter the litres spread'; draw(); return; } out.spread=null;
-      send({action:'spreadDone',form:t.open.form,litres:lit,finished:F.spread.fin!=='No',report:F.spread.report||''},function(r){ blank('spread'); out.spread={ok:!r.over,block:t.block,head:r.over?'Over '+D.depth+' mm on this paddock':r.finished?'Paddock finished':'Litres saved',text:num(r.litres)+' litres, about '+r.loads+(r.loads===1?' load':' loads')+(r.rate!=null?', '+r.rate+' mm':'')+'.',sentTo:r.sentTo,mailError:r.mailError}; if(r.finished) pick=''; }); } });
+      send({action:'spreadDone',form:t.open.form,litres:lit,finished:F.spread.fin!=='No',report:F.spread.report||''},function(r){ blank('spread'); out.spread={ok:!r.over,block:t.block,head:r.over?'Over '+D.depth+' mm on this paddock':r.finished?'Paddock finished':'Litres saved',text:num(r.litres)+' litres, about '+r.loads+(r.loads===1?' load':' loads')+(r.rate!=null?', '+r.rate+' mm':'')+'.',mailed:r.mailed,mailError:r.mailError}; if(r.finished) pick=''; }); } });
   box.addEventListener('change',function(e){ var x=e.target; if(x.id==='mfPad'){ pick=x.value; blank('spread'); out.spread=null; err=''; draw(); return; }
     if(x.dataset.t&&D){ F.office.t[x.dataset.t]=x.value; draw(); return; }
     if(x.id==='mfPick'){ if(x.value==='+'){ adding[tab]=true; me[tab]=''; draw(); box.querySelector('#mfName').focus(); } else me[tab]=x.value; return; }
