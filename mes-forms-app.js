@@ -1,0 +1,140 @@
+// Dispatcher and spreader driver forms for the MES Application Info page on gladvalefarms.co.nz (Eise Venter's forms and process guide, Rule 38).
+// Two tiles at the top switch between the MES information and the forms (also opens on #forms). Saves to the MES Applications Register through
+// its web app (apps-script/mes-register.gs), which also sends the questions, so the page and the emails always show the same list. Every answer
+// starts at Yes; any No means stop. Loaded by mes-forms.js, which the website page points at. Entries stay tests until FORMS_TEST is off in the register.
+(function(){
+  var URL_='https://script.google.com/macros/s/AKfycbx9o8kCjr3ok4Dnngb100NgP6lc5mNqajcLlSDHcCG1R7NWpLNXZMvYFyJ60g7AQStYkQ/exec';
+  var CALL=window.GVMES_CALL||{};   // names and numbers stay on the members-only website page
+  var SRC={sm:'https://southmaps.es.govt.nz/localmaps/viewer/?webmap=ec4089b160c44ab3a5fc741ff6c584d8', st:'https://envdata.es.govt.nz/?tab=graph&view=eyJkIjoic29pbC10ZW1wZXJhdHVyZS54bWwiLCJzIjoiQ2VudHJhbCBQbGFpbnMgQXF1aWZlciBhdCBIZWRkb24gQnVzaCIsIm0iOiJTb2lsIFRlbXBlcmF0dXJlICgxMCBjbSkiLCJpIjozNjV9', rain:'https://www.wunderground.com/weather/nz/winton'};
+  var CSS=[
+  '.gvm .mf-tiles{display:grid;grid-template-columns:repeat(auto-fit,minmax(260px,1fr));gap:16px;margin:0 0 36px}',
+  '.gvm .mf-tile{display:block;text-align:left;width:100%;font:inherit;cursor:pointer;background:#fff;color:#1F2328;border:2px solid #D8D3CB;border-radius:12px;padding:18px 20px}',
+  '.gvm .mf-tile b{display:block;font-size:20px;font-weight:800;color:#9E0F2A}.gvm .mf-tile span{display:block;font-size:14px;margin-top:4px}',
+  '.gvm .mf-tile[aria-pressed=true]{background:#9E0F2A;border-color:#9E0F2A;color:#fff}.gvm .mf-tile[aria-pressed=true] b{color:#fff}',
+  '.gvm .mf-tile:focus-visible,.gvm .mf-tab:focus-visible,.gvm .mf-b:focus-visible,.gvm .mf-b2:focus-visible,.gvm .mf-yn label:focus-within{outline:3px solid #1D5FA8;outline-offset:2px}',
+  '.gvm .mf-card{border:1px solid #D8D3CB;border-radius:12px;padding:20px 22px;margin:0 0 28px;background:#fff}',
+  '.gvm .mf-card h2{font-size:20px;margin:0 0 4px}.gvm .mf-card h3{display:block;font-size:16px;margin:0 0 2px}',
+  '.gvm .mf-part{border-top:4px solid #F6F4F1;margin:22px 0 0;padding:20px 0 0}',
+  '.gvm .mf-head{display:flex;flex-wrap:wrap;gap:6px 24px;background:#F6F4F1;border-radius:8px;padding:10px 14px;font-size:14px;margin:0 0 18px}',
+  '.gvm .mf-test{background:#FFF8EC;border:1px solid #F0C98A;border-radius:8px;padding:10px 14px;font-size:14px;margin:0 0 28px}',
+  '.gvm .mf-tabs{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 16px}',
+  '.gvm .mf-tab{flex:1 1 150px;border:2px solid #9E0F2A;background:#fff;color:#9E0F2A;font:inherit;font-weight:800;font-size:16px;padding:12px 10px;border-radius:10px;cursor:pointer}',
+  '.gvm .mf-tab small{display:block;font-weight:600;font-size:13px}.gvm .mf-tab[aria-selected=true]{background:#9E0F2A;color:#fff}',
+  '.gvm .mf-row{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center;justify-content:space-between;padding:12px 0;border-bottom:1px solid #EEEBE6;font-size:15px}',
+  '.gvm .mf-row>span{flex:1 1 240px}.gvm .mf-row small{display:block;color:#5A5F66;font-size:13px}.gvm .mf-row>.mf-pill{flex:0 0 auto}',
+  '.gvm .mf-row>span.mf-yn{display:flex;gap:8px;flex:0 0 auto}',
+  '.gvm .mf-yn label{border:1px solid #B9B4AC;border-radius:8px;min-width:62px;text-align:center;padding:10px 8px;font-weight:700;cursor:pointer;position:relative}.gvm .mf-yn input{position:absolute;opacity:0}',
+  '.gvm .mf-yn label.y{background:#2e7d32;border-color:#2e7d32;color:#fff}.gvm .mf-yn label.n{background:#c62828;border-color:#c62828;color:#fff}',
+  '.gvm .mf-in{font:inherit;font-size:16px;padding:10px 12px;border:1px solid #8a8f96;border-radius:8px;width:100%;max-width:340px;box-sizing:border-box;background:#fff;color:#1F2328}',
+  '.gvm .mf-b{border:0;font:inherit;background:#9E0F2A;color:#fff;font-weight:800;font-size:17px;padding:15px 26px;border-radius:8px;cursor:pointer;margin-top:18px}.gvm .mf-b[disabled]{background:#6b7280}',
+  '.gvm .mf-b2{border:2px solid #2e7d32;background:#fff;color:#1B5E20;font:inherit;font-weight:700;font-size:15px;padding:10px 16px;border-radius:8px;cursor:pointer}',
+  '.gvm .mf-q{display:grid;grid-template-columns:26px 1fr auto;gap:4px 10px;align-items:center;padding:12px 0;border-bottom:1px solid #EEEBE6;font-size:15px}.gvm .mf-q>i{font-style:normal;color:#5A5F66;font-weight:700}.gvm .mf-q small{display:block;color:#5A5F66;font-size:13px}.gvm .mf-q small.v{color:#1F2328;font-weight:700;font-size:14px}',
+  '.gvm .mf-q.stop{background:#fdeaea;margin:0 -10px;padding:12px 10px;border-radius:8px}.gvm .mf-yn.lock label{cursor:not-allowed}.gvm .mf-yn.lock label:not(.n){opacity:.35}',
+  '@media(max-width:560px){.gvm .mf-q{grid-template-columns:22px 1fr}.gvm .mf-q .mf-yn{grid-column:2}}','.gvm .mf-yn{display:flex;gap:8px}',
+  '.gvm .mf-err{color:#b71c1c;font-weight:700;margin-top:12px;font-size:15px}',
+  '.gvm .mf-out{border-radius:10px;padding:14px 18px;color:#fff;margin-top:18px;font-size:15px}.gvm .mf-out b{display:block;font-size:20px}.gvm .mf-out ul{margin:6px 0 0 18px;padding:0}.gvm .mf-out a{color:#fff!important;font-weight:800}',
+  '.gvm .mf-pill{border-radius:20px;padding:4px 12px;font-size:13px;font-weight:700;background:#ECEDEF;color:#1F2328;white-space:nowrap}.gvm .mf-pill.a{background:#fff3e0;color:#8a5000}.gvm .mf-pill.g{background:#E3F0E5;color:#1B5E20}.gvm .mf-pill.r{background:#fdeaea;color:#b71c1c}',
+  '.gvm .mf-how ol{margin:8px 0 0 20px;padding:0}.gvm .mf-how li{margin:0 0 8px;font-size:15px}'].join('\n');
+  var D=null, view=location.hash==='#forms'?'forms':'info', tab='office', pick='', err='', out={office:null,spread:null}, busy=false, F={}, me='';
+  function blank(k){ F[k]={n:{},t:{}}; } blank('office'); blank('spread');
+  try{ me=localStorage.getItem('gvmes.name')||''; }catch(e){}
+  function esc(t){ return String(t==null?'':t).replace(/[&<>"']/g,function(c){ return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]; }); }
+  function nice(d){ return d?new Date(d+'T12:00:00').toLocaleDateString('en-NZ',{weekday:'short',day:'numeric',month:'short'}):''; }
+  function num(n){ return Number(n).toLocaleString('en-NZ'); }
+  var css=document.createElement('style'); css.textContent=CSS; document.head.appendChild(css);
+  var root=document.querySelector('.gvm'), cond=document.getElementById('gvmCond'), rules=root&&root.querySelector('.rules'); if(!root||!cond) return;
+  var secs=[].slice.call(root.children), by=function(t){ return secs.filter(function(s){ var h=s.querySelector('h2'); return h&&h.textContent.trim().indexOf(t)===0; })[0]; }, pad=by('Which paddock next'), who=by('Who to call'), prog=document.getElementById('gvmProg');
+  // MES information: OK to apply first, the four rules under the paddocks, real loads, GV1 and GV4 contacts
+  if(rules&&pad){ rules.style.marginTop='14px'; pad.appendChild(rules); }
+  [].forEach.call(cond.querySelectorAll('.who3 h4'),function(h){ h.textContent=h.textContent.replace('WasteCo dispatcher','Dispatcher'); });
+  [].forEach.call(cond.querySelectorAll('.who3 li'),function(l){ if(/^5 mm or less per application/.test(l.textContent)) l.textContent='3.5 mm or less per application, no more than 2 a season'; });
+  if(prog){ var ph=prog.querySelector('h2'); if(ph) ph.textContent='Loads carted this season'; [].forEach.call(prog.querySelectorAll('li'),function(l){ if(/^Loads are worked out/.test(l.textContent)) l.textContent='Loads are the litres on the job records (Tabula loads tab on the register) divided by the load size.'; }); }
+  if(who&&!/GV4/.test(who.textContent)){ var w=who.querySelector('.who'), c1=w&&w.children[0]; if(c1){ [['gv1','GV1'],['gv4','GV4']].forEach(function(x){ var P=CALL[x[0]]; if(!P) return; var n=c1.cloneNode(true), tw=document.createTreeWalker(n,4), t, a=n.querySelector('a');
+      while(t=tw.nextNode()) t.nodeValue=t.nodeValue.replace('GV2',x[1]).replace((CALL.gv2||[])[0]||'~',P[0]).replace((CALL.gv2||[])[1]||'~',P[1]);
+      if(a) a.setAttribute('href','tel:'+P[1].replace(/ /g,'')); if(x[0]==='gv1') w.insertBefore(n,c1); else w.appendChild(n); }); } }
+  // the two tiles, right under the heading
+  var hero=root.querySelector('.hero'), info=secs.filter(function(s){ return s!==hero&&s!==rules&&s.tagName!=='STYLE'&&s.tagName!=='SCRIPT'; });
+  var tiles=document.createElement('div'); tiles.className='mf-tiles'; hero.parentNode.insertBefore(tiles,hero.nextSibling); hero.style.marginBottom='20px';
+  var box=document.createElement('div'); box.id='gvmForms'; tiles.parentNode.insertBefore(box,tiles.nextSibling);
+  function show(){ info.forEach(function(s){ s.style.display=view==='info'?'':'none'; }); box.style.display=view==='forms'?'':'none';
+    var o=D&&D.office, st=!D?'Dispatcher and spreader driver forms':o?(o.allowed?'Dispatcher form done today: MES allowed':'Dispatcher form done today: no MES'):'Dispatcher form not done yet today';
+    tiles.innerHTML='<button class="mf-tile" data-view="info" aria-pressed="'+(view==='info')+'"><b>MES information</b><span>Conditions, paddocks, loads, tests, maps and contacts</span></button><button class="mf-tile" data-view="forms" aria-pressed="'+(view==='forms')+'"><b>Daily dispatch forms</b><span>'+st+'</span></button>'; }
+  tiles.addEventListener('click',function(e){ var b=e.target.closest('[data-view]'); if(!b) return; view=b.dataset.view; try{ history.replaceState(null,'',location.pathname+location.search+(view==='forms'?'#forms':'')); }catch(z){} show(); tiles.querySelector('[data-view='+view+']').focus(); });
+  window.addEventListener('hashchange',function(){ var v=location.hash==='#forms'?'forms':'info'; if(v!==view){ view=v; show(); } });
+
+  function yn(form,key,val){ return '<span class="mf-yn" role="group">'+['Yes','No'].map(function(o){ return '<label class="'+(val===o?(o==='Yes'?'y':'n'):'')+'"><input type="radio" name="'+form+key+'" data-f="'+form+'" data-k="'+key+'" value="'+o+'"'+(val===o?' checked':'')+'>'+o+'</label>'; }).join('')+'</span>'; }
+  function pill(ok,t){ return '<span class="mf-pill '+(ok?'g':'r')+'">'+(t||(ok?'OK':'Not OK'))+'</span>'; }
+  function row(lab,sub,val,p){ return '<div class="mf-row"><span>'+lab+(sub?'<small>'+sub+'</small>':'')+'</span><b>'+val+'</b>'+(p||'')+'</div>'; }
+  function link(u,t){ return '<a href="'+u+'" target="_blank" rel="noopener">'+t+'</a>'; }
+  function name(lab){ return '<div class="mf-row"><span><label for="mfName">'+lab+'</label></span><input class="mf-in" id="mfName" autocomplete="name" value="'+esc(me)+'"></div>'; }
+  function callHtml(b){ var c=CALL[b]; return '<div style="margin-top:8px">'+(c?'Call '+esc(c[0])+' on <a href="tel:'+c[1].replace(/ /g,'')+'">'+c[1]+'</a>':'Call the farmer')+' and the Horizon Transport office.</div>'; }
+  function mailed(o){ return o.sentTo?' Emailed to '+esc(o.sentTo)+'.':o.mailError?' It saved, but the email did not go.':''; }
+  function head(extra){ return '<div class="mf-head"><span><b>Project:</b> '+esc(D.project)+'</span><span><b>Customer:</b> '+esc(D.customer)+'</span><span><b>Date:</b> '+new Date().toLocaleDateString('en-NZ',{weekday:'long',day:'numeric',month:'long',year:'numeric'})+'</span>'+(extra||'')+'</div>'; }
+  var LINK={sm:[SRC.sm,'Check on SouthMaps'],tc:[SRC.st,'Check on Environment Southland'],rain:[SRC.rain,'Check Winton']};
+  function typed(q){ var v=parseFloat(F.office.t[q.k]); return isNaN(v)?null:q.k==='sm'?v<=(D.env.hbMax||69):q.k==='tc'?v>7:v<20; }
+  function ans(f,q){ return q.ok===false||(q.live===false&&typed(q)===false)||F[f].n[q.k]==='No'?'No':'Yes'; }
+  function list(f){ if(f==='office') return D.officeAsk; var t=D.todo.filter(function(x){ return x.id===pick; })[0]; return t?t.ask:D.spreadAsk; }
+  function nos(f){ return list(f).filter(function(q){ return ans(f,q)==='No'; }); }
+  function answers(f){ var o={}; list(f).forEach(function(q){ o[q.k]=ans(f,q); }); return o; }
+  function ask(f){ var Q=list(f), eise=Q.filter(function(q){ return !q.add; }), more=Q.filter(function(q){ return q.add; }), i=0;
+    function one(q){ i++; var a=ans(f,q), lock=q.ok===false||(q.live===false&&typed(q)===false), l=LINK[q.k];
+      return '<div class="mf-q'+(a==='No'?' stop':'')+'"><i>'+i+'</i><span>'+esc(q.t)+(q.val?'<small class="v">'+esc(q.val)+'</small>':'')+(q.rule?'<small>'+esc(q.rule)+(l?' '+link(l[0],l[1]):'')+'</small>':'')
+        +(q.live===false?'<small>No live reading just now, so type it in:</small><input class="mf-in" style="max-width:150px" inputmode="decimal" aria-label="'+esc(q.t)+'" data-t="'+q.k+'" value="'+esc(F.office.t[q.k]||'')+'">':'')+'</span>'
+        +'<span class="mf-yn'+(lock?' lock':'')+'" role="group" aria-label="Question '+i+'">'+['Yes','No'].map(function(o){ return '<label class="'+(a===o?(o==='Yes'?'y':'n'):'')+'"><input type="radio" name="'+f+q.k+'" data-f="'+f+'" data-k="'+q.k+'" value="'+o+'"'+(a===o?' checked':'')+(lock?' disabled':'')+'>'+o+'</label>'; }).join('')+'</span></div>'; }
+    return eise.map(one).join('')+'<p style="font-weight:700;font-size:15px;margin:20px 0 0">Also checked for you</p>'+more.map(one).join(''); }
+  function stop(f){ var x=nos(f), t=D.todo.filter(function(y){ return y.id===pick; })[0]; if(f==='spread'&&!t) x=x.filter(function(q){ return F.spread.n[q.k]==='No'||q.k==='office'; });
+    return x.length?'<div class="mf-out r" role="alert"><b>'+(f==='office'?'Stop. No MES today.':'Stop. Do not apply MES on this paddock.')+'</b>These answers are No:<ul>'+x.map(function(q){ return '<li>'+esc(q.t)+(q.ok===false&&q.val?' ('+esc(q.val)+')':'')+'</li>'; }).join('')+'</ul>'+(f==='spread'?callHtml(t?t.block:''):'')+'</div>':'<div class="mf-out g" role="status"><b>'+(f==='office'?'MES applications allowed today: Yes':'All answers are Yes: MES can be applied')+'</b></div>'; }
+  function btn(f,go){ var x=nos(f).length; return '<button class="mf-b" data-go="'+go+'"'+(busy?' disabled':'')+'>'+(busy?'Submitting…':x?'Submit as stopped':'Submit form')+'</button>'; }
+  function office(){ var h=(D.env||{}).hb||{}, o=out.office;
+    if(o) return '<div class="mf-card"><div class="mf-out '+(o.allowed?'g':'r')+'" style="margin:0" role="status"><b>'+(o.allowed?'Submitted. MES applications allowed today: Yes':'Submitted. No MES today.')+'</b>'+(o.allowed?'The spreader driver can now do the paddock form.':'<ul>'+o.why.map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul>')+mailed(o)+'</div><button class="mf-b2" style="margin-top:16px" data-go="again">Fill it in again</button></div>';
+    return '<div class="mf-card"><h2>MES applications: office form</h2><p class="muted" style="margin:0 0 14px">Once a day, before any MES is applied. Every answer starts at Yes. If one isn\'t right, change it to No and stop.</p>'+head()
+      +(D.office?'<p style="font-size:15px;margin:0 0 14px">'+pill(D.office.allowed,D.office.allowed?'MES allowed today':'No MES today')+' Already submitted at '+esc(D.office.at)+'. Submit again only if something changes.</p>':'')
+      +'<p class="muted" style="margin:0">The readings fill in by themselves'+(h.at?', last read at Heddon Bush '+esc(h.at):'')+'.</p>'+ask('office')+'<div id="mfStop">'+stop('office')+'</div>'
+      +'<div style="margin-top:14px">'+name('Dispatcher\'s name')+'</div><div id="mfBtn">'+btn('office','office')+'</div>'+(err?'<div class="mf-err" role="alert">'+esc(err)+'</div>':'')+'</div>'; }
+  function spread(){ var o=out.spread, t=D.todo.filter(function(x){ return x.id===pick; })[0], E_=err?'<div class="mf-err" role="alert">'+esc(err)+'</div>':'';
+    var h_='<div class="mf-card"><h2>MES applications: spreader form</h2><p class="muted" style="margin:0 0 14px">For each paddock, before any MES is applied. Every answer starts at Yes. If one isn\'t right, change it to No and stop.</p>'+head()
+      +(o?'<div class="mf-out '+(o.ok?'g':'r')+'" style="margin:0 0 18px" role="status"><b>'+esc(o.head)+'</b>'+(o.why?'<ul>'+o.why.map(function(x){ return '<li>'+esc(x)+'</li>'; }).join('')+'</ul>':'')+(o.text?esc(o.text):'')+mailed(o)+(o.ok?'':callHtml(o.block))+'</div>':'')
+      +'<div class="mf-row"><span><label for="mfPad">Paddock</label><small>The booked paddocks</small></span><select class="mf-in" id="mfPad"><option value="">Pick a paddock</option>'+D.todo.map(function(x){ return '<option value="'+esc(x.id)+'"'+(x.id===pick?' selected':'')+'>'+(x.id==='TEST'?'Practice paddock (test only)':esc(x.pad+', '+x.blockName))+(x.open?' (form done)':x.blocked.length?' (not ready)':'')+'</option>'; }).join('')+'</select></div>'
+      +(t?row('Farm name','',esc(t.blockName)+(t.code!==t.blockName?' ('+esc(t.code)+')':'')):'')
+      +(t&&t.ha?row('Most for this paddock at '+D.depth+' mm',esc(t.ha)+' ha',num(Math.floor(t.ha*D.depth*10)*1000)+' litres','<span class="mf-pill">about '+Math.floor(t.ha*D.depth*1e4/D.loadL)+' loads</span>'):'');
+    if(t&&t.open) return h_+'<div class="mf-part"><h3>When you finish this paddock</h3>'+row('Spreader form done','All answers were Yes',esc(nice(t.open.at.slice(0,10))+' '+t.open.at.slice(11))+(t.open.spread?', '+num(t.open.spread)+' litres so far':''),pill(true))
+        +'<div class="mf-row"><span><label for="mfLit">Litres spread</label><small>This load, or all loads since your last entry. The rate in mm is worked out for you.</small></span><input class="mf-in" id="mfLit" inputmode="numeric" data-s="litres" value="'+esc(F.spread.litres||'')+'"></div>'
+        +'<div class="mf-row"><span>Is this paddock finished?</span>'+yn('spread','fin',F.spread.fin||'Yes')+'</div>'
+        +'<div class="mf-row"><span><label for="mfRep">Anything to report?</label><small>Spills, cracks or complaints. Leave empty if none.</small></span><input class="mf-in" id="mfRep" data-s="report" value="'+esc(F.spread.report||'')+'"></div>'
+        +'<button class="mf-b" data-go="done"'+(busy?' disabled':'')+'>'+(busy?'Submitting…':'Submit litres')+'</button>'+E_+'</div></div>';
+    return h_+ask('spread')+'<div id="mfStop">'+stop('spread')+'</div><div style="margin-top:14px">'+name('Driver\'s name')+'</div><p class="muted" style="margin:12px 0 0">Submitting confirms you have checked each of these in the paddock.</p><div id="mfBtn">'+btn('spread','check')+'</div>'+E_+'</div>'; }
+  function how(){ var L=function(a){ return '<ol>'+a.map(function(x){ return '<li>'+x+'</li>'; }).join('')+'</ol>'; };
+    return '<div class="mf-card mf-how"><h2>MES application and recording process</h2><p class="muted" style="margin:0">From Eise Venter\'s guide for Horizon Transport, Lowe Environmental Impact, version 1.1, 22 December 2026.</p>'
+      +'<div class="mf-part"><h3>Farmer</h3>'+L(['Books the paddocks. They come by email and show under "Booked and still to do" here.','Sorts out anything on the farm through the Facebook Messenger group, Gladvale Farms MES Spreading.'])+'</div>'
+      +'<div class="mf-part"><h3>Office dispatcher</h3>'+L(['On the morning MES is to be applied, open the Dispatcher tab. Soil moisture, soil temperature and rain fill in by themselves.','Every answer starts at Yes. Change any that is not right to No, then submit the form before any MES is applied.','If any answer is No, stop: no MES that day. If all are Yes, assign the job to the spreading team.'])
+      +'<p style="font-size:15px;margin:6px 0 0"><b>To check a reading yourself:</b> '+link(SRC.sm,'soil moisture, pick Heddon Bush')+' · '+link(SRC.st,'soil temperature, Heddon Bush')+' · '+link(SRC.rain,'Winton weather, look at 24-hour precipitation')+'</p></div>'
+      +'<div class="mf-part"><h3>Truck driver</h3>'+L(['Fill the truck with MES at South Pacific Meats.','Drive to the property.','Go to the spot inside the farm the farmer has shown you, suitable for transferring sludge and outside all the setback distances. No MES is to be transferred on a public road.','Transfer the MES from the road truck to the spreader.'])+'</div>'
+      +'<div class="mf-part"><h3>Spreader driver</h3>'+L(['Go to the correct paddock.','Check each question in the paddock and submit the Spreader driver form before applying MES. If any answer is No, stop. Do not apply MES. Contact the farmer and the Horizon Transport office.','Apply the MES with the spreader\'s GPS guided system: one application of no more than 3.5 mm, staying out of any orange exclusion buffer areas.','Enter the litres when you finish, then repeat for the next paddock.'])+'</div></div>'; }
+  function draw(){ show(); if(!D){ box.innerHTML='<div class="mf-card"><h2>Daily dispatch forms</h2><p class="muted">'+(err?esc(err):'Loading the paddocks and readings…')+'</p></div>'; return; }
+    var real=D.todo.filter(function(t){ return t.id!=='TEST'; }), T=[['office','Dispatcher','Once each morning'],['spread','Spreader driver','Every paddock'],['how','How it works','Who does what']];
+    box.innerHTML=(D.test?'<div class="mf-test"><b>Test version, please don\'t use it for real spreading yet.</b> Entries are saved as tests and nothing is counted.</div>':'')
+      +'<div class="mf-tabs" role="tablist">'+T.map(function(x){ return '<button class="mf-tab" role="tab" aria-selected="'+(tab===x[0])+'" data-tab="'+x[0]+'">'+x[1]+'<small>'+x[2]+'</small></button>'; }).join('')+'</div>'
+      +(tab==='office'?office():tab==='spread'?spread():how())
+      +'<div class="mf-card"><h2>Booked and still to do</h2><p class="muted" style="margin:0 0 6px">Paddocks picked on the dashboard with no finished job yet.</p>'
+      +(real.length?real.map(function(t){ return '<div class="mf-row"><span><b>'+t.pad+'</b> '+esc(t.blockName)+'<small>Booked for '+esc(nice(t.date))+(t.last?' · last MES '+esc(nice(t.last)):'')+'</small></span><span class="mf-pill '+(t.open?'g':t.blocked.length?'r':'a')+'">'+(t.open?'Form done, spreading':t.state==='progress'?'In progress'+(t.blocked.length?', too soon for more':''):t.blocked.length?'Not ready yet':'Ready to spread')+'</span></div>'; }).join(''):'<p>Nothing is waiting.</p>')+'</div>'; }
+  function load(){ return fetch(URL_+'?action=forms',{cache:'no-store'}).then(function(r){ return r.json(); }).then(function(r){ if(!r.ok) throw new Error(r.error); D=r; }).catch(function(){ err='The forms could not load. Check your signal and refresh the page.'; }).then(draw); }
+  function send(o,done){ if(busy) return; busy=true; err=''; draw(); fetch(URL_,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(o)}).then(function(r){ return r.json(); }).then(function(r){ busy=false; if(!r.ok){ err=r.error||'That did not save'; draw(); return; } done(r); return load().then(function(){ box.scrollIntoView({block:'start'}); }); }).catch(function(){ busy=false; err='That did not save. Check your signal and try again.'; draw(); }); }
+  box.addEventListener('click',function(e){ var b=e.target.closest('button'); if(!b||!D) return;
+    if(b.dataset.tab){ tab=b.dataset.tab; err=''; draw(); box.querySelector('[data-tab='+tab+']').focus(); return; }
+    var g=b.dataset.go; if(!g) return;
+    if(g==='again'){ out.office=null; blank('office'); draw(); return; }
+    if(g==='check'&&!pick){ err='Pick the paddock first'; draw(); box.querySelector('#mfPad').focus(); return; }
+    if(g!=='done'&&!me.trim()){ err='Enter your name'; draw(); var n=box.querySelector('#mfName'); if(n) n.focus(); return; }
+    if(g==='office'){ send({action:'officeForm',by:me,n:answers('office'),typed:F.office.t},function(r){ out.office=r; blank('office'); }); return; }
+    var t=D.todo.filter(function(x){ return x.id===pick; })[0]; if(!t) return;
+    if(g==='check'){ out.spread=null;
+      send({action:'spreadCheck',id:t.id,by:me,n:answers('spread')},function(r){ blank('spread'); out.spread=r.clear?{ok:true,head:'Submitted. MES can be applied on this paddock.',text:'Come back here and enter the litres when you finish.',sentTo:r.sentTo,mailError:r.mailError}:{ok:false,head:'Submitted. Stop, do not apply MES on this paddock.',why:r.why,block:t.block,sentTo:r.sentTo,mailError:r.mailError}; }); }
+    if(g==='done'){ var lit=+String(F.spread.litres||'').replace(/[, ]/g,''); if(!(lit>0)){ err='Enter the litres spread'; draw(); return; } out.spread=null;
+      send({action:'spreadDone',form:t.open.form,litres:lit,finished:F.spread.fin!=='No',report:F.spread.report||''},function(r){ blank('spread'); out.spread={ok:!r.over,block:t.block,head:r.over?'Over '+D.depth+' mm on this paddock':r.finished?'Paddock finished':'Litres saved',text:num(r.litres)+' litres, about '+r.loads+(r.loads===1?' load':' loads')+(r.rate!=null?', '+r.rate+' mm':'')+'.',sentTo:r.sentTo,mailError:r.mailError}; if(r.finished) pick=''; }); } });
+  box.addEventListener('change',function(e){ var x=e.target; if(x.id==='mfPad'){ pick=x.value; blank('spread'); out.spread=null; err=''; draw(); return; }
+    if(x.dataset.t&&D){ draw(); return; }
+    if(x.type==='radio'){ if(x.dataset.k==='fin') F.spread.fin=x.value; else F[x.dataset.f].n[x.dataset.k]=x.value; [].forEach.call(x.closest('.mf-yn').querySelectorAll('label'),function(l){ var i=l.querySelector('input'); l.className=i.checked?(i.value==='Yes'?'y':'n'):''; });
+      var A=box.querySelector('#mfStop'), f=x.dataset.f; if(A&&x.dataset.k!=='fin'){ x.closest('.mf-q').className='mf-q'+(x.value==='No'?' stop':''); A.innerHTML=stop(f); box.querySelector('#mfBtn').innerHTML=btn(f,f==='office'?'office':'check'); } } });
+  box.addEventListener('input',function(e){ var x=e.target; if(x.id==='mfName'){ me=x.value; try{ localStorage.setItem('gvmes.name',me); }catch(z){} } if(x.dataset.t) F.office.t[x.dataset.t]=x.value; if(x.dataset.s) F.spread[x.dataset.s]=x.value; });
+  draw(); load().then(function(){ if(view==='forms'&&window.scrollY<50) tiles.scrollIntoView({block:'start'}); });   // a #forms link opens at the tiles, not the photo
+})();
