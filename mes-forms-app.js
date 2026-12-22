@@ -108,7 +108,7 @@
         +(q.live===false?(q.pick?'<select class="mf-in" style="max-width:220px" aria-label="'+esc(q.t)+'" data-t="'+q.k+'"><option value="">Pick one</option>'+q.pick.map(function(o){ return '<option'+(o===t?' selected':'')+'>'+o+'</option>'; }).join('')+'</select>':'<input class="mf-in" style="max-width:150px" inputmode="decimal" aria-label="'+esc(q.t)+'" data-t="'+q.k+'" value="'+esc(t||'')+'"> '+q.unit):'')+'</span>'
         +(q.auto?'<b class="mf-ans'+(a==='No'?' n':(q.live===false&&!t)||(q.live!==false&&q.ok==null)?' w':'')+'">'+show+'</b>'
           :'<span class="mf-yn" role="group" aria-label="Question '+i+'">'+['Yes','No'].map(function(o){ return '<label class="'+(a===o?(o==='Yes'?'y':'n'):'')+'"><input type="radio" name="'+f+q.k+'" data-f="'+f+'" data-k="'+q.k+'" value="'+o+'"'+(a===o?' checked':'')+'>'+o+'</label>'; }).join('')+'</span>')+'</div>'; }
-    return eise.map(one).join('')+'<p style="font-weight:700;font-size:15px;margin:20px 0 0">Also checked</p>'+more.map(one).join(''); }
+    return eise.map(one).join('')+(more.length?'<p style="font-weight:700;font-size:15px;margin:20px 0 0">Also checked</p>':'')+more.map(one).join(''); }
   function stop(f){ var x=nos(f), t=D.todo.filter(function(y){ return y.id===pick; })[0], wait=f==='office'&&list(f).filter(function(q){ return q.live===false&&typed(q)==null; }).length;
     if(!x.length&&f==='spread'&&!t) return '<div class="mf-out" style="background:#6b7280"><b>Pick the paddock at the top to finish the checks</b></div>';
     if(!x.length&&wait) return '<div class="mf-out" style="background:#6b7280"><b>Fill in the missing reading above</b></div>';

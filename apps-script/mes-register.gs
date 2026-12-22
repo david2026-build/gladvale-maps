@@ -655,7 +655,7 @@ function mailBox_(type, head, ok, title, info, Q, foot) {   // info = the lines 
   return '<div style="font-family:Arial,sans-serif;font-size:14px;color:#1f2328;max-width:680px">' + (FORMS_TEST ? '<p style="background:#fff8e1;padding:8px 12px;border-radius:6px">This is a test. No MES has been applied.</p>' : '') +
     '<h2 style="font-size:19px;margin:0 0 10px">' + esc(head) + '</h2><div style="padding:12px 16px;border-radius:8px;color:#fff;background:' + (ok ? '#2e7d32' : '#c62828') + '"><b style="font-size:17px">' + esc(title) + '</b></div>' +
     '<table style="border-collapse:collapse;width:100%;margin-top:10px">' + [['Project', TYPES[type].project], ['Customer', CUSTOMER]].concat(info).map(r => '<tr><td style="' + td + ';width:170px">' + esc(r[0]) + '</td><td style="' + td + '"><b>' + esc(r[1]) + '</b></td></tr>').join('') + '</table>' +
-    (Q ? '<table style="border-collapse:collapse;width:100%;margin-top:16px">' + L(Q).map(line).join('') + '<tr><td colspan="3" style="padding:16px 10px 4px;font-weight:bold">Also checked</td></tr>' + X(Q).map((q, i) => line(q, L(Q).length + i)).join('') + '</table>' : '') +
+    (Q ? '<table style="border-collapse:collapse;width:100%;margin-top:16px">' + L(Q).map(line).join('') + (X(Q).length ? '<tr><td colspan="3" style="padding:16px 10px 4px;font-weight:bold">Also checked</td></tr>' : '') + X(Q).map((q, i) => line(q, L(Q).length + i)).join('') + '</table>' : '') +
     (foot ? '<p>' + esc(foot) + '</p>' : '') + '<p style="font-size:12px;color:#6b7280">Kept on the <a href="https://docs.google.com/spreadsheets/d/' + X_[1] + '/edit">' + X_[0] + '</a> sheet.</p></div>';
 }
 function officeEmail_(Q, o) {
