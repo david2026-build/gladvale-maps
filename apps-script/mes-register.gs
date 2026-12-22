@@ -461,7 +461,8 @@ const FORMS_TEST = false;
 const OFFICE_HEAD = ['Entered at', 'Date', 'Soil moisture (% water-filled pores, Heddon Bush)', 'Soil temperature (°C, Heddon Bush)', 'Rain forecast next 24 h (mm, Winton)', 'Heddon Bush reading at', 'Readings', 'No hazardous substance or waste', 'No human effluent treatment waste', 'MES allowed', 'Why not', 'Dispatcher', 'Test', 'Soil moisture status (SouthMaps)', 'Project', 'Customer', 'Emailed to'];
 const PROJECT = 'SPM - MES Spreading as Permitted Activity', CUSTOMER = 'Gladvale Farms', O_MAIL = 16;
 const CODE = {'Hamilton Block': 'HB', 'Kincaid Block': 'KB', 'Preston Block': 'PB', 'Ritchies Block': 'RB'};
-const SPREAD_Q = ['No visible remains: solid animal waste or vegetative material containing animal excrement', 'No visible remains: vegetative material', '200 m from dwellings and places of assembly', '100 m from bores and water abstraction points', '20 m from the property boundary', '20 m from natural surface water courses', '20 m from artificial water courses', '20 m from wetlands', 'Application rate 3.5 mm or less', 'No uncontrolled spills'];
+const RATE_MAX = 5, RULE38_MAX = 10;   // mm in one application: the most we want (Dave, 23 Dec 2026: 3.5 is the average, under 5 leaves room for a second pass), and the depth limit in Rule 38
+const SPREAD_Q = ['No visible remains: solid animal waste or vegetative material containing animal excrement', 'No visible remains: vegetative material', '200 m from dwellings and places of assembly', '100 m from bores and water abstraction points', '20 m from the property boundary', '20 m from natural surface water courses', '20 m from artificial water courses', '20 m from wetlands', 'Application rate 5 mm or less', 'No uncontrolled spills'];
 const SPREAD_HEAD = ['Form', 'Entered at', 'Date', 'Farm / block', 'Paddock', 'Booking (Record ID)', 'Application no.', 'Last MES on this paddock'].concat(SPREAD_Q, ['No more than 2 this season (checked)', 'Two months since the last (checked)', 'OK to spread', 'Why not', 'Driver', 'Litres spread', 'Paddock finished', 'Anything to report', 'Finished at', 'Test', 'Farm code', 'Hectares', 'Rate worked out (mm)', 'Project', 'Customer', 'Emailed to', 'Dispatcher form allows MES (checked)', 'Average depth 10 mm or less (Rule 38)']);
 const S_OK = 20, S_LIT = 23, S_RATE = 30, S_MAIL = 33;   // columns (from 0) of "OK to spread" and "Litres spread"
 function now_(f) { return Utilities.formatDate(new Date(), TZ, f || 'yyyy-MM-dd HH:mm'); }
@@ -519,7 +520,7 @@ function whyNo_(Q) { return Q.filter(q => q.a === 'No').map(q => q.auto ? q.t + 
 const REM = 'No visible remains in the paddock from previous applications of ';
 const SPREAD_ASK = [['q0', REM + 'solid animal waste or vegetative material containing animal excrement'], ['q1', REM + 'vegetative material'], ['q2', 'No MES applied within 200 m of any dwelling or place of assembly'], ['q3', 'No MES applied within 100 m of any bore or water abstraction point'],
   ['q4', 'No MES applied within 20 m of the property boundary'], ['q5', 'No MES applied within 20 m of any natural surface water course'], ['q6', 'No MES applied within 20 m of any artificial water course'], ['q7', 'No MES applied within 20 m of any wetland'],
-  ['max', 'No more than 2 applications on this paddock this season'], ['q8', 'Application rate is 3.5 mm or less'], ['q9', 'No uncontrolled spills'], ['gap', 'At least two months since the last MES on this paddock', 1], ['office', 'The dispatcher\'s form is done today and says MES is allowed', 1], ['depth', 'Average depth of the material on the land surface is 10 mm or less', 1]];
+  ['max', 'No more than 2 applications on this paddock this season'], ['q8', 'Application rate is 5 mm or less'], ['q9', 'No uncontrolled spills'], ['gap', 'At least two months since the last MES on this paddock', 1], ['office', 'The dispatcher\'s form is done today and says MES is allowed', 1], ['depth', 'Average depth of the material on the land surface is 10 mm or less', 1]];
 function spreadAsk_(st, t, off, n) {   // t = the paddock, or null before one is picked
   const N = n || {}, b = t && t.last && days_(t.last, now_('yyyy-MM-dd')) < st.gap ? nice_(Utilities.formatDate(new Date(new Date(t.last + 'T12:00:00').getTime() + st.gap * 864e5), TZ, 'yyyy-MM-dd')) : '';
   const auto = {max: {src: t ? 'Application ' + t.no + ' of ' + st.max : 'Shows once you pick the paddock', ok: t ? t.no <= st.max : null}, gap: {src: !t ? 'Shows once you pick the paddock' : t.last ? 'Last MES ' + nice_(t.last) + (b ? ', not until ' + b : '') : 'None this season', ok: t ? !b : null}, office: {src: !off ? 'Not done yet today' : 'Submitted at ' + off.at + (off.allowed ? ', MES allowed' : ', no MES today'), ok: !!off && off.allowed}};
@@ -530,8 +531,9 @@ const okAns_ = (n, keys) => n && typeof n === 'object' && keys.every(k => /^(Yes
 function forms_(st) {
   const env = env_(), off = officeToday_();
   // This answer is open to anyone with the public forms page: no names, emails, comments or booking ids in it
-  return {ok: true, test: FORMS_TEST, env: {hb: env.hb, winton: env.winton}, office: off && {allowed: off.allowed, at: off.at}, officeAsk: officeAsk_(st, env), spreadAsk: spreadAsk_(st, null, off), loadL: st.loadL, depth: st.depth, project: PROJECT, customer: CUSTOMER,
-    todo: todo_(st).map(t => { t.blocked = blocked_(t, st); t.code = CODE[t.blockName] || t.blockName; t.ask = spreadAsk_(st, t, off); t.id = pub_(t.id); return t; })};
+  return {ok: true, test: FORMS_TEST, env: {hb: env.hb, winton: env.winton}, office: off && {allowed: off.allowed, at: off.at}, officeAsk: officeAsk_(st, env), spreadAsk: spreadAsk_(st, null, off), loadL: st.loadL, depth: st.depth, rateMax: RATE_MAX, limit: RULE38_MAX, project: PROJECT, customer: CUSTOMER,
+    // in the order they were booked on GV1, which is the order to spread them. Paddocks that aren't ready are left out (Dave and Eise, 23 Dec 2026)
+    todo: todo_(st).filter(t => t.open || !blocked_(t, st).length).map(t => { t.blocked = blocked_(t, st); t.code = CODE[t.blockName] || t.blockName; t.ask = spreadAsk_(st, t, off); t.id = pub_(t.id); return t; })};
 }
 
 // The forms page gets a scrambled id for each booking, so it can't be used to unbook or change one
@@ -603,7 +605,7 @@ function spreadForm_(b) {
     const X = sh_('Selections'), sv = X.getDataRange().getValues(), i = sv.findIndex((r, q) => q > 0 && String(r[9]) === v[k][5]);
     if (i > 0) X.getRange(i + 1, SPREAD_COL).setValue("'" + today).setNote('From the spreader form, ' + now_());
   }
-  return {ok: true, litres: sum, loads: Math.round(sum / st.loadL * 10) / 10, finished: fin, rate: rate, over: rate != null && rate > st.depth, mailed: !!mail.sentTo, mailError: mail.error ? 'Email not sent' : ''};
+  return {ok: true, litres: sum, loads: Math.round(sum / st.loadL * 10) / 10, finished: fin, rate: rate, over: rate != null && rate > RATE_MAX, mailed: !!mail.sentTo, mailError: mail.error ? 'Email not sent' : ''};
 }
 
 // Confirmation emails for the two forms. Who gets them: the "Form emails" switch on the Email people tab (GV1 > MES applications > Settings).
@@ -636,8 +638,8 @@ function spreadEmail_(Q, o) {
     html: mailBox_('MES applications: spreader form', o.ok, o.ok ? 'All answers are Yes: MES can be applied' : 'Stopped: MES must not be applied', [['Date', o.date + ', ' + o.at], ['Farm name', o.farm], ['Paddock', o.pad], ['Driver', o.by]], Q)};
 }
 function litresEmail_(r, st) {
-  const L = +r[S_LIT] || 0, rate = r[S_RATE] === '' ? null : +r[S_RATE], over = rate != null && rate > st.depth, test = r[5] === 'TEST';
+  const L = +r[S_LIT] || 0, rate = r[S_RATE] === '' ? null : +r[S_RATE], over = rate != null && rate > RATE_MAX, test = r[5] === 'TEST';
   return {subject: 'MES finished, ' + (test ? 'practice paddock' : 'paddock ' + r[4]) + ', ' + r[3] + ': ' + L.toLocaleString('en-NZ') + ' litres',
-    html: mailBox_('MES applications: paddock finished', !over, over ? 'Finished, but over ' + st.depth + ' mm' : 'Paddock finished', [['Date', nice_(r[2])], ['Farm name', r[3] + ' (' + r[28] + ')'], ['Paddock', test ? 'Practice paddock' : r[4]], ['Driver', r[22]], ['Litres spread', L.toLocaleString('en-NZ') + ' L, about ' + Math.round(L / st.loadL * 10) / 10 + ' loads'],
+    html: mailBox_('MES applications: paddock finished', !over, over ? 'Finished, but over ' + RATE_MAX + ' mm' : 'Paddock finished', [['Date', nice_(r[2])], ['Farm name', r[3] + ' (' + r[28] + ')'], ['Paddock', test ? 'Practice paddock' : r[4]], ['Driver', r[22]], ['Litres spread', L.toLocaleString('en-NZ') + ' L, about ' + Math.round(L / st.loadL * 10) / 10 + ' loads'],
       ['Rate worked out', rate == null ? 'Not known, no hectares for this paddock' : rate + ' mm over ' + r[29] + ' ha'], ['Anything to report', r[25] || 'Nothing']])};
 }
