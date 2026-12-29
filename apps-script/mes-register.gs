@@ -94,9 +94,9 @@ function tooSoon_(pad, last, st) { const n = st.gap + st.tol; return 'Paddock ' 
 function inWin_(d, st) { const md = d.slice(5); return st.appFrom <= st.appTo ? (md >= st.appFrom && md <= st.appTo) : (md >= st.appFrom || md <= st.appTo); }
 
 // Grazing: Farm/Block | Paddock | Last grazed | Next planned | As at | Source
-function grazing_() {
+function grazing_(farm) {
   const s = sh_('Grazing'); if (!s) return null;
-  const v = s.getDataRange().getValues().slice(1).filter(r => r[1]); if (!v.length) return null;
+  const v = s.getDataRange().getValues().slice(1).filter(r => r[1] && (!farm || (FARM[r[0]] || String(r[0])) === farm)); if (!v.length) return null;
   const pads = {}; let asAt = '', src = '';
   v.forEach(r => { pads[+r[1]] = [ymd_(r[2]), ymd_(r[3])]; if (ymd_(r[4]) > asAt) asAt = ymd_(r[4]); src = r[5] || src; });
   return {asAt: asAt, src: src || 'Grazing tab', pads: pads};
@@ -111,16 +111,27 @@ function doGet(e) {
     return out_(list_(st, false));   // open to anyone with this address: which paddocks and when, no names, comments or booking ids
   } catch (err) { return out_({ok: false, error: String(err)}); }
 }
-function list_(st, staff) {
-  return {ok: true, staff: staff, rows: rows_().map(r => { const o = {date: r.date, block: r.block, pad: r.pad}; if (staff) { o.id = r.id; o.by = r.by; o.comment = r.comment; } if (r.loads != null) o.loads = r.loads; if (r.on) o.on = r.on; return o; }),
-      grazing: grazing_(), tabula: tabula_(season_(Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'))),
+function list_(st, staff, farm) {
+  return {ok: true, staff: staff, rows: rows_().filter(r => !farm || FARM[r.blockName] === farm).map(r => { const o = {date: r.date, block: r.block, pad: r.pad}; if (staff) { o.id = r.id; o.by = r.by; o.comment = r.comment; } if (r.loads != null) o.loads = r.loads; if (r.on) o.on = r.on; return o; }),
+      grazing: grazing_(farm), tabula: farm ? null : tabula_(season_(Utilities.formatDate(new Date(), TZ, 'yyyy-MM-dd'))),
       settings: {contractor: st.contractor, max: st.max, gap: st.gap, tol: st.tol, soon: st.soon, window: st.window, depth: st.depth, loadL: st.loadL, target: st.target, appFrom: st.appFrom, appTo: st.appTo, maxDepth: st.maxDepth}};
 }
 // Booking, unbooking, the date MES went on and the full list need a GV1 staff sign-in. The two forms don't: they are on a public page.
 const STAFF_ONLY = ['add', 'addMany', 'cancel', 'spread', 'list'], SIGN_IN = {ok: false, signin: true, error: 'Refresh this page and sign in to the dashboard again, then try once more'};
 
+// GV2, GV3 and GV4 have their own dashboards and sign-ins. A sign-in from one of them only sees and changes that farm's own paddocks; GV1's works as before.
+const FARM_DASH = {GV2: 'https://script.google.com/macros/s/AKfycbwmZRIvb0Exk0LIHr0SzMayMvpLGSVht63G5sBzvSQea5xq2OVCWQgE1jVnXdRmN6YmzA/exec', GV3: 'https://script.google.com/macros/s/AKfycbyZH4Xx88GA3LD8kTsdu4F4zUBaW7ne28xiqld1pBoJOdvL9YFFZiUT7LZXIaBmspnZ/exec', GV4: 'https://script.google.com/macros/s/AKfycbz7Qt_bPKYFVVOKQiju2i3-A5W3QvX_QULnNfzT6BnlHqD4K3Ir9orRmVMHu1h8FQhnRg/exec'};
+function farm_(b) { return b.farm == null || b.farm === 'GV1' ? '' : String(b.farm); }
+function notMine_(b) {
+  const f = farm_(b); if (!f) return '';
+  if (b.action === 'addMany') return (b.items || []).some(it => FARM[String(it && it.blockName)] !== f) ? 'Only ' + f + ' paddocks can be booked from here' : '';
+  if (b.action === 'add') return FARM[String(b.blockName)] !== f ? 'Only ' + f + ' paddocks can be booked from here' : '';
+  const r = rows_().filter(x => x.id === String(b.id || ''))[0]; return r && FARM[r.blockName] !== f ? 'That booking belongs to another farm' : '';
+}
+
 function doPost(e) {
-  let b; try { b = JSON.parse(e.postData.contents || '{}'); if (STAFF_ONLY.indexOf(b.action) >= 0 && !who_(b.tok)) return out_(SIGN_IN); if (b.action === 'list') return out_(list_(settings_(), true)); }
+  let b; try { b = JSON.parse(e.postData.contents || '{}'); if (STAFF_ONLY.indexOf(b.action) >= 0 && !who_(b.tok, farm_(b))) return out_(SIGN_IN); if (b.action === 'list') return out_(list_(settings_(), true, farm_(b)));
+    if (STAFF_ONLY.indexOf(b.action) >= 0) { const no = notMine_(b); if (no) return out_({ok: false, error: no}); } }
   catch (err) { return out_({ok: false, error: String(err)}); }
   const lock = LockService.getScriptLock(); lock.waitLock(20000);
   try {
@@ -239,9 +250,9 @@ function cancelEmail_(o) {
 // GV1 › MES applications › Settings: who gets the emails, and the rules. Needs a GV1 staff sign-in; only the manager sign-in or Dave can change them.
 const RULES = {contractor: ['Spreading contractor'], gap: ['Minimum days between applications', 28, 200, 1], tol: ['Extra days tolerance', 0, 60, 1], max: ['Max applications per paddock per season', 1, 4, 1], window: ['Grazing window (days after grazing)', 1, 60, 1],
   soon: ['Get ready: grazing planned within (days)', 1, 60, 1], depth: ['Application depth (mm)', 0.5, 5, 0], loadL: ['Load size (litres)', 5000, 60000, 1], target: ['Target loads this season', 1, 5000, 1]};
-function who_(tok) {
-  if (!/^[A-Za-z0-9-]{30,80}$/.test(String(tok || ''))) return null;
-  const r = JSON.parse(UrlFetchApp.fetch(DASH_FC.split('?')[0], {method: 'post', contentType: 'text/plain;charset=utf-8', payload: JSON.stringify({action: 'whoami', tok: tok}), muteHttpExceptions: true}).getContentText());
+function who_(tok, farm) {
+  if (!/^[A-Za-z0-9-]{30,80}$/.test(String(tok || '')) || (farm && !Object.prototype.hasOwnProperty.call(FARM_DASH, farm))) return null;
+  const r = JSON.parse(UrlFetchApp.fetch(farm ? FARM_DASH[farm] : DASH_FC.split('?')[0], {method: 'post', contentType: 'text/plain;charset=utf-8', payload: JSON.stringify({action: 'whoami', tok: tok}), muteHttpExceptions: true}).getContentText());
   return r && r.ok ? {name: String(r.name || ''), edit: r.role === 'manager' || /^(dave|david) lindsay$/i.test(String(r.name || '').trim())} : null;
 }
 function rules_(b) {
