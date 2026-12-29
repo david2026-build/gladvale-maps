@@ -2202,7 +2202,7 @@ function envBlock(){
      <tr><td>${ESC(r.month||'This month')} to date <small>(${r.day||''} days)</small></td><td><b>${r.mtd??'–'} mm</b></td><td>${r.mtdNorm!=null?`${r.mtdNorm} mm<small>(month avg ${r.monthAvg})</small>`:''}</td><td>${pc(r.mtdPct)}</td></tr>
      <tr><td>${ESC(r.prevMonth||'Last month')}</td><td><b>${r.prev??'–'} mm</b></td><td>${r.prevAvg!=null?r.prevAvg+' mm':''}</td><td>${pc(r.prevPct)}</td></tr>
      <tr><td>Season to date <small>(from ${ESC(r.seasonFrom||'1 June')})</small></td><td><b>${r.season??'–'} mm</b></td><td>${r.seasonNorm!=null?Math.round(r.seasonNorm)+' mm':''}</td><td>${pc(r.seasonPct)}</td></tr>
-     <tr><td colspan="4" class="rn">Dipton rain gauge at George Street. Normal = ES long-term average for the same period; month to date is pro-rata</td></tr></table></div></div>${nTile()}${growTile()}`;
+     <tr><td colspan="4" class="rn">Dipton rain gauge at English Road (same place as the soil moisture site; normal figures are from the old George Street gauge). Normal = ES long-term average for the same period; month to date is pro-rata</td></tr></table></div></div>${nTile()}${growTile()}`;
 }
 // ---- Pasture growth outlook: GV6 growth (MINDA farm walks) against Dipton soil temperature + soil moisture, fitted on the last 12 months
 let GROW=null, growLoading=false;
@@ -2844,7 +2844,7 @@ const EH=()=>{ const h=ENV&&ENV.effHist; if(!h) return {runs:[],pond:[]};
   return h; };
 const pondPct=p=>!p?null:p.a!=null?p.a:p.m!=null&&p.w!=null?Math.round((p.m*PCAP.main+p.w*PCAP.west)/(PCAP.main+PCAP.west)*10)/10:p.m!=null?p.m:p.w!=null?p.w:null;
 function pondAt(d){ let r=null; for(const p of EH().pond){ if(p.d<=d&&pondPct(p)!=null) r=p; else if(p.d>d) break; } return r; }
-// Pond levels now (Dave, 20 Nov 2026): start from the last level each pond was manually read at, then add rain (Dipton (George Street)) on the catchment +
+// Pond levels now (Dave, 20 Nov 2026): start from the last level each pond was manually read at, then add rain (Dipton) on the catchment +
 // shed wash water and take off the effluent pumped (daily checklist runs, and today's run so far). Every new manual reading resets that pond.
 // Readings saved from the checklist without changing the predicted value are not treated as corrections.
 // The weeping-wall pump keeps moving pond 1 (west) into pond 2 (main), so the west pond is held at its last reading and the change goes on the main pond.
@@ -2885,7 +2885,7 @@ const EFF_BAN=[];   // months this consent allows no effluent
 function effCfg(){ const c=(ENV&&ENV.calc)||{}, n=k=>{ const x=parseFloat(c[k]); return isNaN(x)?null:x; };
   return {rate:n('rate')||CALC_DEF.rate,depth:n('maxdepth')||CALC_DEF.maxdepth,D:n('lines')||CALC_DEF.lines,flow:(n('podrate')||n('rate')||0)*(n('pods')||CALC_DEF.pods)}; }
 const SM_STOP=93.5;   // stop a little before field capacity (94%)
-function smK(){   // mm of water per 1% on the Dipton soil moisture scale, learned from the past year of rain (Dipton (George Street)) vs soil moisture rises; lower quartile = cautious
+function smK(){   // mm of water per 1% on the Dipton soil moisture scale, learned from the past year of rain (Dipton) vs soil moisture rises; lower quartile = cautious
   if(window._smK) return window._smK; const S=window._sm365, R=window._rain365; if(!S||!R) return {k:3.7,n:0,def:true};
   const ks=Object.keys(S).sort(), v=[]; for(let i=2;i<ks.length;i++){ const a=S[ks[i-2]], b=S[ks[i]], r=(R[ks[i-1]]||0)+(R[ks[i]]||0); if(a!=null&&b!=null&&a<90.9&&r>=6&&b-a>=0.68) v.push(r/(b-a)); }
   v.sort((x,y)=>x-y); const k=v.length>=8?Math.max(2.22,Math.min(7.39,v[v.length>>2])):3.7; return window._smK={k:Math.round(k*10)/10,n:v.length,def:v.length<8}; }
@@ -2904,7 +2904,7 @@ function pondPredict(){ const M=pondModel(); if(!M) return null; const td=ymdL(n
   if((!M.Lm||M.Lm.d===td)&&(!M.Lw||M.Lw.d===td)&&(!M.Le||M.Le.d===td)) return {last:L,same:true};
   const days=Math.round((dms(td)-dms(M.d))/864e5); if(days>14) return {last:L,stale:true,days};
   return {last:L,days,rain:F.rain||0,inR:F.inR||0,wash:F.wash||0,out:F.out||0,net:F.net||0,main:M.main!=null?Math.round(M.main):null,west:M.west!=null?Math.round(M.west):null,east:M.east}; }
-function pondPredictOld(){   // (replaced 20 Nov 2026) next pond reading = last reading + rain (Dipton (George Street)) on catchment + shed wash water − effluent pumped since then; the weeping-wall pump moves pond 1 into pond 2, so the change goes on the main pond
+function pondPredictOld(){   // (replaced 20 Nov 2026) next pond reading = last reading + rain (Dipton) on catchment + shed wash water − effluent pumped since then; the weeping-wall pump moves pond 1 into pond 2, so the change goes on the main pond
   const L=EH().pond.filter(p=>p.m!=null||p.w!=null).slice(-1)[0]; if(!L) return null; const td=ymdL(new Date()); if(L.d===td) return {last:L,same:true};
   const days=Math.round((dms(td)-dms(L.d))/864e5); if(days>14) return {last:L,stale:true,days};
   const R=window._rain365||{}, area=POND.catch+POND.ponds, washD=(MILK.cows||0)*POND.washL/1000; let rain=0; Object.keys(R).forEach(k=>{ if(k>L.d&&k<=td) rain+=+R[k]||0; });
@@ -2942,7 +2942,7 @@ function effRunHTML(){ if(!ENV) return '';
     ${tile('Pond now',P?Math.round(P.pct)+'% full':'–',pondLbl(P),P&&P.pct>=90?'#d50000':P&&P.pct>=80?'#ef6c00':'#2e7d32')}</div>
    <table class="etab rtt"><tr><th>Day</th><th>Soil</th><th>Recommended</th><th>Set on checklist</th><th>Missed</th></tr>
     ${effDays(3).reverse().map(x=>`<tr><td>${x.dt.toLocaleDateString('en-NZ',{weekday:'short',day:'numeric',month:'short'})}</td><td>${x.sm!=null?x.sm+'%':'–'}</td><td>${x.aH==null?'–':x.aH?`${x.aPod} min × ${hrs(x.aH)}`:'don’t run'}</td><td>${x.runH?`${x.pod} min × ${hrs(x.runH)}`:'not run'}</td><td style="color:${x.miss?'#d50000':'inherit'}">${x.miss?hrs(x.miss):''}</td></tr>`).join('')}</table>
-   <small class="mkn">Hours available each day = 90% of the day at the pod minutes from the Dipton soil moisture guide (wetter soil = shorter pod runs), cut back if the soil would reach ${SM_STOP}% first or the ${C.depth} mm consent depth would be reached (depth = ${C.rate} mm/hr × pod min ÷ 60 × hours). Soil room = (${SM_STOP}% − soil %) × ≈ ${smK().k} mm per 1%${smK().def?' (default until a year of rain data loads)':`, learned from ${smK().n} rain events at Dipton (George Street) vs the Dipton soil moisture rise (cautious lower quartile)`}. ${SM_STOP}% or wetter = 0 (field capacity is taken as 94%). “Over the guide” = days run longer than available (wet soil or past the depth limit). Hours run = the max run time on each day’s checklist (no checklist = not run). Pumped = hours run × pod min × ${C.D} lines × ${C.flow} m³/hr. History starts with the first checklist on record. Last 3 days shown – tap for the graph and monthly totals.</small></div>`; }
+   <small class="mkn">Hours available each day = 90% of the day at the pod minutes from the Dipton soil moisture guide (wetter soil = shorter pod runs), cut back if the soil would reach ${SM_STOP}% first or the ${C.depth} mm consent depth would be reached (depth = ${C.rate} mm/hr × pod min ÷ 60 × hours). Soil room = (${SM_STOP}% − soil %) × ≈ ${smK().k} mm per 1%${smK().def?' (default until a year of rain data loads)':`, learned from ${smK().n} rain events at Dipton vs the Dipton soil moisture rise (cautious lower quartile)`}. ${SM_STOP}% or wetter = 0 (field capacity is taken as 94%). “Over the guide” = days run longer than available (wet soil or past the depth limit). Hours run = the max run time on each day’s checklist (no checklist = not run). Pumped = hours run × pod min × ${C.D} lines × ${C.flow} m³/hr. History starts with the first checklist on record. Last 3 days shown – tap for the graph and monthly totals.</small></div>`; }
 function effRunSheet(days){ const col=p=>p==null?'#999':p>=85?'#2e7d32':p>=60?'#ef6c00':'#d50000', r0=v=>Math.round(v).toLocaleString('en-NZ'), d=days||30, rows=effDays(d<=90?d:400).slice(-d).filter(x=>!x.pre);
   chartSheet('Effluent hours run vs hours available','Brown bars = hours the system ran (daily checklist max run time). Green line = hours available that day from the soil moisture guide and the consent depth. The gap is missed application time. Longer ranges are monthly totals.',[30,90,180,365],d,()=>{
     if(d<=90) return {unit:' h',yMin:0,series:[{name:'Hours run',color:'#6d4c41',bar:true,pts:rows.map(x=>[x.dt.getTime(),Math.round(x.runH*10)/10])},{name:'Hours available',color:'#2e7d32',dash:true,pts:rows.filter(x=>x.aH!=null).map(x=>[x.dt.getTime(),Math.round(x.aH*10)/10])}]};
@@ -2987,7 +2987,7 @@ function envLite(){
      <tr><td>${ESC(r.month||'This month')} to date <small>(${r.day||''} days)</small></td><td><b>${r.mtd??'–'} mm</b></td><td>${r.mtdNorm!=null?`${r.mtdNorm} mm<small>(month avg ${r.monthAvg})</small>`:''}</td><td>${pc(r.mtdPct)}</td></tr>
      <tr><td>${ESC(r.prevMonth||'Last month')}</td><td><b>${r.prev??'–'} mm</b></td><td>${r.prevAvg!=null?r.prevAvg+' mm':''}</td><td>${pc(r.prevPct)}</td></tr>
      <tr><td>Season to date <small>(from ${ESC(r.seasonFrom||'1 June')})</small></td><td><b>${r.season??'–'} mm</b></td><td>${r.seasonNorm!=null?Math.round(r.seasonNorm)+' mm':''}</td><td>${pc(r.seasonPct)}</td></tr>
-     <tr><td colspan="4" class="rn">Dipton rain gauge at George Street. Normal = ES long-term average for the same period; month to date is pro-rata</td></tr></table></div></div>${growTile()}`; }
+     <tr><td colspan="4" class="rn">Dipton rain gauge at English Road (same place as the soil moisture site; normal figures are from the old George Street gauge). Normal = ES long-term average for the same period; month to date is pro-rata</td></tr></table></div></div>${growTile()}`; }
 function officeFarmInfo(){
   const fs=by('farminfo'), K=k=>{ const v=fs.filter(f=>f.properties.kind===k); return k==='vat'?v.sort((a,b)=>a.properties.name.localeCompare(b.properties.name,'en',{numeric:true})):k==='tank'?v.sort((a,b)=>(/^Dairy/.test(b.properties.name))-(/^Dairy/.test(a.properties.name))):v; };
   const bar=(f,pct,col)=>`<i class="lv" style="display:block;width:100%;height:4px;margin-top:2px"><i style="width:${pct}%;background:${col||FI_COL[f.properties.kind]}"></i></i>`;
@@ -3202,7 +3202,7 @@ function soilGraph(days){ chartSheet('Soil temperature (10 cm) – this year vs 
 function smSheet(days){ chartSheet('Soil moisture – Dipton','Live · Environment Southland soil moisture (water-filled pores). Shading = the graduated pod run-time guide: about 94% is taken as field capacity (0 min), drier soil allows longer runs.',[7,30,60,90,180,365],days||30,
   d=>serGet('sm',d).then(r=>({unit:'%',yMax:100,bands:POD_BANDS.map(b=>[b[0],Math.min(b[1],100),b[2]]),series:(r.sites||[]).map(s=>({name:'Dipton daily average',color:'#1565c0',band:true,pts:s.pts.map(p=>[dms(p[0]),p[1],p[2],p[3]])}))})),
   `<div style="margin-top:8px">${podTable(ENV&&ENV.sm)}</div>`); }
-function rainSheet(days){ chartSheet('Rainfall – Dipton (George Street) gauge','Live · Environment Southland rain gauge, Dipton (George Street). Daily totals, or monthly totals against the long-term average for 6 and 12 months.',[7,30,60,90,180,365],days||30,
+function rainSheet(days){ chartSheet('Rainfall – Dipton gauge','Live · Environment Southland rain gauge, Dipton. Daily totals, or monthly totals against the long-term average for 6 and 12 months.',[7,30,60,90,180,365],days||30,
   d=>serGet('rain',d).then(r=>{ const s=(r.sites||[])[0]; if(!s) return {series:[]}; const tot=s.pts.reduce((a,p)=>a+p[1],0);
     if(d<180) return {unit:' mm',series:[{name:`Daily rain (total ${Math.round(tot)} mm)`,color:'#1565c0',bar:true,pts:s.pts.map(p=>[dms(p[0]),p[1]])}]};
     const m={}; s.pts.forEach(p=>{ const k=p[0].slice(0,7); m[k]=(m[k]||0)+p[1]; }); const ks=Object.keys(m).sort(), avg=r.avg||[];
