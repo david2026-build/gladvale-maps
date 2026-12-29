@@ -835,6 +835,8 @@ padding:8px 18px calc(18px + env(safe-area-inset-bottom));transform:translateY(1
 .mtbar{display:block;position:relative;height:8px;background:#e0e0e0;border-radius:4px;margin-top:6px}.mtbar>i{display:block;height:100%;border-radius:4px;background:currentColor}.mtsc.ok .mtbar{color:#43a047}.mtsc.wrn .mtbar{color:#fb8c00}.mtsc.bad .mtbar{color:#e53935}.mtbar u{position:absolute;top:-3px;bottom:-3px;width:2px;background:#333}
 .mthist{flex:1;display:flex;gap:6px;flex-wrap:wrap;align-content:flex-start}.mthist div{background:#f4f6f1;border-radius:8px;padding:6px 10px;text-align:center}.mthist small{display:block;color:#666;font-size:11px}.mthist b{font-size:18px}
 b.ok{color:#2e7d32}b.wrn{color:#e65100}b.bad{color:#c62828}
+.fcal{margin:12px 0 4px}.fcal .hd{display:flex;justify-content:space-between;align-items:baseline;background:#2e5e2a;color:#fff;padding:5px 8px;font-size:12px;font-weight:700;margin-bottom:8px}.fcal .hd small{font-weight:400}.fcal .kd{display:grid;grid-template-columns:repeat(auto-fill,minmax(150px,1fr));gap:8px}
+.fcal .kt{border:1px solid #dfe3da;border-radius:10px;background:#fff;padding:9px 11px;line-height:1.3}.fcal .kt.soon{background:#fffaf0;border-color:#e9c46a}.fcal .kt em{font-style:normal;font-size:23px;font-weight:800;color:#1b5e20;line-height:1.1}.fcal .kt.soon em{color:#a15c00}.fcal .kt u{text-decoration:none;font-size:10.5px;font-weight:700;color:#5b6b55;text-transform:uppercase}.fcal .kt b{display:block;font-size:12.5px;margin:3px 0 2px}.fcal .kt small{color:#666;font-size:11px}.fcal .kmore{margin-top:8px}
 .mtt{width:100%;border-collapse:collapse;font-size:12.5px;margin-top:10px}.mtt th{text-align:left;background:#2e5e2a;color:#fff;padding:5px 6px;font-size:12px}.mtt td{padding:5px 6px;border-bottom:1px solid #eee;vertical-align:middle}.mtt td:nth-child(3),.mtt td:nth-child(4){white-space:nowrap}.mtt a{text-decoration:none}.mtt tr[data-sub] td:first-child{padding-left:22px;color:#4a5a44}
 .mts{display:inline-block;font-size:11px;font-weight:700;padding:1px 7px;border-radius:9px;background:#eee;color:#555;white-space:nowrap}.mts.ok{background:#c8e6c9;color:#1b5e20}.mts.wrn{background:#ffe0b2;color:#e65100}.mts.bad{background:#ffcdd2;color:#b71c1c}.mta{color:#888;font-size:10px;border:1px solid #ccc;border-radius:6px;padding:0 4px}
 .mtact{white-space:nowrap;text-align:right}.mtb{padding:4px 9px!important;font-size:12px!important;margin-left:3px;cursor:pointer;display:inline-block}
@@ -3466,6 +3468,19 @@ function mtBtn(t){
   return t[3]==='photo'?`<label class="btn mtb">📷 Photo<input type="file" accept="image/*" capture="environment" data-mtph="${t[0]}" hidden></label>`
                        :`<button class="btn mtb" data-mt="${t[0]}">✓ Done</button><label class="btn alt mtb" title="Add a photo">📷<input type="file" accept="image/*" capture="environment" data-mtph="${t[0]}" hidden></label>`;
 }
+// ---- Farm calendar "coming up" tiles (29 Dec 2026): next dates from the private Gladvale Farms Public Calendar, signed-in staff only.
+let FCAL=null, fcalLd=false, fcalAt=0, fcalAll=false;
+function fcalTile(x){ const t=new Date(); t.setHours(0,0,0,0); const d=new Date(x.d+'T00:00:00'), k=Math.round((d-t)/864e5);
+  if(k<0) return ''; return `<div class="kt${k<=3?' soon':''}"><em>${k?k:'Today'}</em>${k?` <u>day${k===1?'':'s'}</u>`:''}<b>${ESC(x.t)}</b><small>${d.toLocaleDateString('en-NZ',{weekday:'short',day:'numeric',month:'short'})}${x.at?' · '+ESC(x.at):''}</small></div>`; }
+function fcalHTML(){ if(!STAFF.tok) return ''; if(!FCAL||Date.now()-fcalAt>9e5) fcalLoad();
+  const hd=s=>`<div class="hd"><span>📅 Farm calendar – coming up</span><small>${s}</small></div>`;
+  if(!FCAL) return hd('loading…'); if(!FCAL.ok) return hd('')+'<p>The farm calendar could not be read just now. It will try again shortly.</p>';
+  const all=FCAL.items.map(fcalTile).filter(Boolean), n=fcalAll?all.length:8;
+  return hd('next five weeks · repeating jobs show their next date')+(all.length?`<div class="kd">${all.slice(0,n).join('')}</div>${all.length>8?`<button class="btn alt mtb kmore" id="fcalMore">${fcalAll?'Show fewer':'Show all '+all.length}</button>`:''}`:'<p>Nothing on the farm calendar in the next five weeks.</p>'); }
+function fcalDraw(){ const e=document.getElementById('fcal'); if(!e) return; e.innerHTML=fcalHTML(); fcalWire(); }
+function fcalWire(){ const b=document.getElementById('fcalMore'); if(b) b.onclick=()=>{ fcalAll=!fcalAll; fcalDraw(); }; }
+function fcalLoad(){ if(fcalLd||!STAFF.tok) return; fcalLd=true; const end=r=>{ fcalLd=false; fcalAt=Date.now(); if(r&&r.ok) FCAL=r; else if(!FCAL||!FCAL.ok) FCAL={ok:false}; fcalDraw(); };
+  fetch(SUGGEST_URL,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify({action:'farmcal',farm:META.name})}).then(r=>r.json()).then(end).catch(()=>end(null)); }
 function officeTasks(){
   const now=new Date(), cur=mtMonth(now.getFullYear(),now.getMonth()+1), ph=(ENV&&ENV.tasks&&ENV.tasks.photo)||{};
   const hist=[]; for(let i=1;i<=6;i++){ const d=new Date(now.getFullYear(),now.getMonth()-i,1), r=mtMonth(d.getFullYear(),d.getMonth()+1); if(r&&r.due) hist.push([d.toLocaleDateString('en-NZ',{month:'short',year:'2-digit'}),r.pct]); }
@@ -3481,6 +3496,7 @@ function officeTasks(){
    <div class="mth"><div class="mtsc ${pctCls(cur&&cur.pct)}"><small>${now.toLocaleDateString('en-NZ',{month:'long'})} compliance</small><b>${cur&&cur.pct!=null?cur.pct+'%':'–'}</b><small>target ${MT_TARGET}% · ${cur?cur.done:0} of ${cur?cur.due:0} jobs done on time</small>
       <i class="mtbar"><i style="width:${cur&&cur.pct!=null?cur.pct:0}%"></i><u style="left:${MT_TARGET}%"></u></i></div>
      <div class="mthist">${hist.length?hist.map(h=>`<div><small>${h[0]}</small><b class="${pctCls(h[1])}">${h[1]}%</b></div>`).join(''):'<small>Monthly history builds up from here – scoring started '+dshort(MT_START)+'.</small>'}</div></div>
+   <div id="fcal" class="fcal">${fcalHTML()}</div>
    <div style="display:flex;gap:8px;align-items:center;margin:8px 0"><b style="font-size:12px;color:#5b6b55">RECORDING AS</b>${signerSel('mtName')}<input id="mtOther" placeholder="Your name" maxlength="80" style="display:none;flex:1"></div>
    <p class="note" style="margin:0 0 6px"><small class="mtlv">live</small> jobs are working and count toward the score. <small class="mtms">measured – not scored</small> jobs are tracked but left out of the score. <small class="mtph">placeholder</small> jobs are shown so you can see what's coming (“extract from DB” = the data will come straight from the farm database) – they aren't scored until they're set up properly. A daily job counts once the day is over, a weekly job once Sunday has passed, a monthly job at month end. Doing a job late in its day/week/month still counts; skipping it lowers the score.</p>
    ${['D','W','M','A','Y'].map(f=>`<table class="mtt"><tr><th>${MTF[f]}</th><th>${f==='Y'?'Status':'This '+(f==='D'?'day':f==='W'?'week':f==='M'?'month':'–')}</th><th>Last done</th><th>Month</th><th></th></tr>${(f==='Y'?MT.filter(t=>t[2]==='Y').sort((a,b)=>mtDues(a).find(d=>d>new Date())-mtDues(b).find(d=>d>new Date())):MT.filter(t=>t[2]===f)).map(row).join('')}</table>`).join('')}
@@ -3889,7 +3905,7 @@ function officeRender(){
   if(OFTAB==='cw'){ cwWire(panel); if(!CULT) cwLoad(); }
   if(OFTAB==='ideas'){ ideaWire(panel); if(!IDEAS) ideaLoad(); if(!window._ppl) loadPeople(()=>{ if(OFTAB==='ideas') officeRender(); }); }
   pfMapSync(); mesMapSync(); if(OFTAB==='mes') mesWire(panel);
-  if(OFTAB==='mt'){ mtWire(panel,'tab'); if(!window._ppl) loadPeople(()=>{ if(OFTAB==='mt') officeRender(); }); }
+  if(OFTAB==='mt'){ mtWire(panel,'tab'); fcalWire(); if(!window._ppl) loadPeople(()=>{ if(OFTAB==='mt') officeRender(); }); }
   if(OFTAB==='eb'){ ebWire(); if(!window._ppl) loadPeople(()=>{ if(OFTAB==='eb') officeRender(); }); }
 }
 setInterval(()=>{ const c=document.getElementById('ofClock'); if(c) c.textContent=new Date().toLocaleTimeString('en-NZ',{hour:'numeric',minute:'2-digit',second:'2-digit'}); },1000);
